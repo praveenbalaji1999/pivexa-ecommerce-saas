@@ -63,7 +63,14 @@ export class StoreContextService {
    */
   getStoreDomain(): string {
     const host = typeof window !== 'undefined' ? window.location.hostname.toLowerCase() : '';
-    if (!host || host === 'localhost' || host === '127.0.0.1') {
+    const isSharedDemoHost =
+      !host ||
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host.endsWith('.vercel.app') ||
+      host.endsWith('.netlify.app') ||
+      host.endsWith('.onrender.com');
+    if (isSharedDemoHost) {
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const storeParam = params.get('store')?.trim().toLowerCase();

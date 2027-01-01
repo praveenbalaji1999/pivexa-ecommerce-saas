@@ -21,26 +21,50 @@ export class ReportsController {
 
   @Get('sales')
   @RequirePermissions('tenant:reports:read')
-  @ApiOperation({ summary: 'Sales & revenue report with date range filter and optional CSV payload' })
+  @ApiOperation({
+    summary: 'Channel-isolated sales, GST, discounts, and raw profit report (ONLINE | STORE | ALL)',
+  })
   async getSales(
     @CurrentTenant() tenant: TenantContext,
     @Query('from') from?: string,
     @Query('to') to?: string,
+    @Query('channel') channel?: string,
     @Query('format') format?: string,
   ) {
-    const report = await this.reportsService.getSalesReport(tenant.tenantId, from, to);
+    const cleanChannel =
+      channel?.toUpperCase() === 'ONLINE'
+        ? 'ONLINE'
+        : channel?.toUpperCase() === 'STORE' || channel?.toUpperCase() === 'OFFLINE'
+          ? 'STORE'
+          : undefined;
+    const report = await this.reportsService.getSalesReport(
+      tenant.tenantId,
+      from,
+      to,
+      cleanChannel,
+    );
     if (format === 'csv') {
+      const suffix = cleanChannel ? cleanChannel.toLowerCase() : 'all';
       return {
-        filename: `sales-report-${tenant.slug}.csv`,
+        filename: `${suffix}-sales-profit-report-${tenant.slug}.csv`,
         csv: this.reportsService.toCsv(
           report.orders.map((o) => ({
             orderNumber: o.orderNumber,
+            saleChannel: o.orderNumber.startsWith('POS-') ? 'Store' : 'Online',
+            customer: o.customer?.fullName || 'Walk-in',
+            paymentMode: o.paymentMode,
             orderStatus: o.orderStatus,
             paymentStatus: o.paymentStatus,
             subtotal: o.subtotal.toString(),
-            discount: o.discountAmount.toString(),
-            tax: o.taxAmount.toString(),
-            total: o.totalAmount.toString(),
+            manualDiscount: o.manualPriceReduction,
+            billDiscount: o.discountAmount.toString(),
+            totalDiscountGiven: o.totalDiscountGiven,
+            netSaleExclGst: o.netSale,
+            gstCollected: o.gstAmount,
+            totalPaidInclGst: o.totalAmount.toString(),
+            wholesaleCost: o.wholesaleCost,
+            rawProfit: o.profit,
+            cleanMarginPercent: o.marginPercent,
             currency: o.currency,
             createdAt: o.createdAt.toISOString(),
           })),

@@ -1,19 +1,33 @@
 import { CurrencyPipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { environment } from '../../../environments/environment';
 import { TenantAdminApiService } from '../../core/services/tenant-admin-api.service';
+import { PaginationBarComponent } from '../../shared/components/pagination-bar.component';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
+import { PRESET_COLOURS, colourHex, prepareImageForUpload, resolveProductThumb } from '../../shared/utils/media.util';
 
 @Component({
   selector: 'pvx-ta-products',
   standalone: true,
-  imports: [CurrencyPipe, ReactiveFormsModule, MatCardModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, StatusPillComponent],
+  imports: [
+    CurrencyPipe,
+    FormsModule,
+    ReactiveFormsModule,
+    RouterLink,
+    MatCardModule,
+    MatButtonModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    StatusPillComponent,
+    PaginationBarComponent,
+  ],
   template: `
     <div class="head">
       <div>
@@ -52,13 +66,14 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
               @for (c of categories(); track c.id) { <mat-option [value]="c.id">{{ c.name }}</mat-option> }
             </mat-select>
           </mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Wholesale / Cost Price</mat-label><input matInput type="number" formControlName="purchasePrice" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>MRP / Selling Price</mat-label><input matInput type="number" formControlName="sellingPrice" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Discount Price (Optional)</mat-label><input matInput type="number" formControlName="discountPrice" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Tax Rate (%)</mat-label><input matInput type="number" formControlName="taxRate" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Opening Stock</mat-label><input matInput type="number" formControlName="initialStock" /></mat-form-field>
           <div class="file-box">
-            <label class="file-lbl">Product Photo (JPG / PNG / WEBP)</label>
-            <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onNewProductFile($event)" />
+            <label class="file-lbl">Product Photo (JPG / PNG / WEBP / AVIF)</label>
+            <input type="file" accept="image/*" (change)="onNewProductFile($event)" />
           </div>
           <mat-form-field appearance="outline" class="full"><mat-label>Description</mat-label><input matInput formControlName="description" placeholder="Fabric, fit, care instructions..." /></mat-form-field>
           <div class="full">
@@ -78,6 +93,7 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
         </div>
         <form [formGroup]="editForm" (ngSubmit)="saveEdit()" class="grid-form">
           <mat-form-field appearance="outline"><mat-label>Product Name</mat-label><input matInput formControlName="name" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Wholesale / Cost Price</mat-label><input matInput type="number" formControlName="purchasePrice" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Selling Price</mat-label><input matInput type="number" formControlName="sellingPrice" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Discount Price</mat-label><input matInput type="number" formControlName="discountPrice" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Tax Rate (%)</mat-label><input matInput type="number" formControlName="taxRate" /></mat-form-field>
@@ -101,10 +117,42 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
           <button mat-stroked-button type="button" (click)="variantProduct.set(null)">Close</button>
         </div>
         <form [formGroup]="variantForm" (ngSubmit)="saveVariant()" class="grid-form">
+          <div class="full swatch-picker">
+            <span class="file-lbl">Quick Pick Size:</span>
+            <div class="swatch-row">
+              @for (sz of presetSizes; track sz) {
+                <button
+                  type="button"
+                  class="swatch-choice"
+                  [class.active]="variantForm.controls.size.value === sz"
+                  (click)="pickVariantSize(sz)"
+                >
+                  {{ sz }}
+                </button>
+              }
+            </div>
+          </div>
+          <div class="full swatch-picker">
+            <span class="file-lbl">Quick Pick Colour:</span>
+            <div class="swatch-row">
+              @for (col of presetColours; track col) {
+                <button
+                  type="button"
+                  class="swatch-choice"
+                  [class.active]="variantForm.controls.colour.value === col"
+                  (click)="pickVariantColour(col)"
+                >
+                  <span class="swatch-dot" [style.background]="swatch(col)"></span>
+                  {{ col }}
+                </button>
+              }
+            </div>
+          </div>
           <mat-form-field appearance="outline"><mat-label>Variant SKU</mat-label><input matInput formControlName="sku" placeholder="e.g. SAREE-RED-M" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Size</mat-label><input matInput formControlName="size" placeholder="S / M / L / XL / Free" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Colour</mat-label><input matInput formControlName="colour" placeholder="Crimson / Indigo" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Material</mat-label><input matInput formControlName="material" placeholder="Cotton / Silk" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Wholesale / Cost Price</mat-label><input matInput type="number" formControlName="purchasePrice" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Selling Price</mat-label><input matInput type="number" formControlName="sellingPrice" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Opening Stock</mat-label><input matInput type="number" formControlName="initialStock" /></mat-form-field>
           <div class="full"><button mat-flat-button color="primary" type="submit" [disabled]="variantForm.invalid || busy()">Add Variant</button></div>
@@ -113,9 +161,24 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
     }
 
     <mat-card class="panel">
-      <h2>Store Catalog ({{ products().length }})</h2>
+      <div class="catalog-head">
+        <h2>Store Catalog ({{ totalProducts() }})</h2>
+        <div class="catalog-search">
+          <input
+            type="search"
+            class="search-inp"
+            [(ngModel)]="searchTerm"
+            (keyup.enter)="onSearch()"
+            placeholder="Search by product name or SKU..."
+          />
+          <button type="button" class="act-btn" (click)="onSearch()">Search</button>
+          @if (searchTerm) {
+            <button type="button" class="act-btn" (click)="clearSearch()">Clear</button>
+          }
+        </div>
+      </div>
       @if (products().length === 0) {
-        <p class="empty">No products added yet.</p>
+        <p class="empty">No products found.</p>
       } @else {
         <table class="tbl">
           <thead>
@@ -123,7 +186,7 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
               <th>Product</th>
               <th>SKU</th>
               <th>Category</th>
-              <th>Price</th>
+              <th>Cost / Sell / Profit</th>
               <th>Variants</th>
               <th>Stock</th>
               <th>Status</th>
@@ -151,20 +214,40 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
                 <td>
                   <strong>{{ (p.discountPrice ?? p.sellingPrice) | currency: 'INR' : 'symbol' : '1.0-0' }}</strong>
                   @if (p.discountPrice && p.discountPrice < p.sellingPrice) {
-                    <div class="mrp">{{ p.sellingPrice | currency: 'INR' : 'symbol' : '1.0-0' }}</div>
+                    <span class="mrp"> {{ p.sellingPrice | currency: 'INR' : 'symbol' : '1.0-0' }}</span>
+                  }
+                  <div class="cost-line">
+                    Cost: {{ (+p.purchasePrice || 0) | currency: 'INR' : 'symbol' : '1.0-0' }} ·
+                    <span [class.profit-pos]="unitProfit(p) >= 0" [class.profit-neg]="unitProfit(p) < 0">
+                      {{ unitProfit(p) >= 0 ? '+' : '' }}{{ unitProfit(p) | currency: 'INR' : 'symbol' : '1.0-0' }} ({{ unitMarginPct(p) }}%)
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  @if (p.variants?.length) {
+                    <div class="var-pills">
+                      @for (v of p.variants; track v.id) {
+                        <span class="var-chip">
+                          @if (v.colour) { <span class="swatch-dot" [style.background]="swatch(v.colour)"></span> }
+                          {{ v.colour || '' }} {{ v.size || v.sku }}
+                        </span>
+                      }
+                    </div>
+                  } @else {
+                    <span class="sub">Single</span>
                   }
                 </td>
-                <td>{{ p.variants?.length || 0 }}</td>
                 <td><strong>{{ p.availableStock ?? p.inventoryBalances?.[0]?.onHandQty ?? 0 }}</strong></td>
                 <td><pvx-ta-status-pill [label]="p.status" [variant]="p.status === 'ACTIVE' ? 'ok' : 'neutral'" /></td>
                 <td>
                   <div class="row-actions">
                     <label class="upload-pill">
                       Photo
-                      <input type="file" accept="image/jpeg,image/png,image/webp" hidden (change)="uploadPhotoForProduct(p, $event)" />
+                      <input type="file" accept="image/*" hidden (change)="uploadPhotoForProduct(p, $event)" />
                     </label>
                     <button type="button" class="act-btn" (click)="openEdit(p)">Edit</button>
                     <button type="button" class="act-btn" (click)="openVariant(p)">+ Variant</button>
+                    <a class="act-btn qr-pill" [routerLink]="['/growth']" [queryParams]="{ productId: p.id }">QR Tag</a>
                     <button type="button" class="act-btn danger" (click)="archive(p.id)">Archive</button>
                   </div>
                 </td>
@@ -172,6 +255,15 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
             }
           </tbody>
         </table>
+        <pvx-ta-pagination
+          label="products"
+          [page]="page()"
+          [limit]="limit()"
+          [total]="totalProducts()"
+          [totalPages]="totalPages()"
+          (pageChange)="onPageChange($event)"
+          (limitChange)="onLimitChange($event)"
+        />
       }
     </mat-card>
   `,
@@ -202,10 +294,25 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
       .thumb-placeholder { width: 44px; height: 52px; border-radius: 8px; background: #f1f5f9; color: #94a3b8; font-size: 10px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
       .sub { font-size: 11.5px; color: #64748b; max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .mrp { font-size: 11.5px; color: #94a3b8; text-decoration: line-through; }
+      .cost-line { font-size: 11px; color: #64748b; margin-top: 2px; }
+      .profit-pos { color: #059669; font-weight: 700; }
+      .profit-neg { color: #dc2626; font-weight: 700; }
       .row-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-      .upload-pill, .act-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 5px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+      .upload-pill, .act-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 5px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; font-family: inherit; text-decoration: none; display: inline-flex; align-items: center; }
       .upload-pill { border-color: #059669; color: #047857; background: #ecfdf5; }
+      .act-btn.qr-pill { border-color: #2563eb; color: #1d4ed8; background: #eff6ff; }
       .act-btn.danger { color: #b91c1c; border-color: #fecaca; }
+      .swatch-picker { display: flex; flex-direction: column; gap: 6px; margin-bottom: 6px; }
+      .swatch-row { display: flex; flex-wrap: wrap; gap: 6px; }
+      .swatch-choice { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #cbd5e1; background: #fff; border-radius: 999px; padding: 4px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer; font-family: inherit; }
+      .swatch-choice.active { border-color: #0f172a; background: #0f172a; color: #fff; }
+      .swatch-dot { width: 11px; height: 11px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.25); display: inline-block; flex-shrink: 0; }
+      .var-pills { display: flex; flex-wrap: wrap; gap: 4px; max-width: 210px; }
+      .var-chip { display: inline-flex; align-items: center; gap: 4px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 999px; padding: 2px 7px; font-size: 11px; font-weight: 600; }
+      .catalog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+      .catalog-head h2 { margin: 0; }
+      .catalog-search { display: flex; gap: 8px; align-items: center; }
+      .search-inp { border: 1px solid #cbd5e1; border-radius: 9px; padding: 7px 12px; font-size: 13px; min-width: 220px; font-family: inherit; }
       .empty { color: #64748b; font-size: 13px; }
       @media (max-width: 900px) { .split { grid-template-columns: 1fr; } }
     `,
@@ -217,11 +324,18 @@ export class ProductsPageComponent implements OnInit {
 
   readonly categories = signal<any[]>([]);
   readonly products = signal<any[]>([]);
+  readonly page = signal(1);
+  readonly limit = signal(12);
+  readonly totalProducts = signal(0);
+  readonly totalPages = signal(1);
+  searchTerm = '';
   readonly editingProduct = signal<any | null>(null);
   readonly variantProduct = signal<any | null>(null);
   readonly busy = signal(false);
   readonly feedback = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly presetColours = PRESET_COLOURS;
+  readonly presetSizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'Free Size'];
   private pendingNewFile: File | null = null;
 
   readonly catForm = this.fb.nonNullable.group({ name: ['', [Validators.required, Validators.minLength(2)]] });
@@ -229,7 +343,8 @@ export class ProductsPageComponent implements OnInit {
     name: ['', [Validators.required, Validators.minLength(2)]],
     sku: ['', [Validators.required, Validators.minLength(2)]],
     categoryId: [''],
-    sellingPrice: [999, [Validators.required, Validators.min(0)]],
+    purchasePrice: [400, [Validators.min(0)]],
+    sellingPrice: [700, [Validators.required, Validators.min(0)]],
     discountPrice: [null as number | null],
     taxRate: [5, [Validators.min(0)]],
     initialStock: [10, [Validators.min(0)]],
@@ -237,6 +352,7 @@ export class ProductsPageComponent implements OnInit {
   });
   readonly editForm = this.fb.nonNullable.group({
     name: ['', [Validators.required, Validators.minLength(2)]],
+    purchasePrice: [0, [Validators.min(0)]],
     sellingPrice: [0, [Validators.required, Validators.min(0)]],
     discountPrice: [null as number | null],
     taxRate: [0, [Validators.min(0)]],
@@ -248,7 +364,8 @@ export class ProductsPageComponent implements OnInit {
     size: ['M'],
     colour: [''],
     material: [''],
-    sellingPrice: [999, [Validators.required, Validators.min(0)]],
+    purchasePrice: [400, [Validators.min(0)]],
+    sellingPrice: [700, [Validators.required, Validators.min(0)]],
     initialStock: [10, [Validators.min(0)]],
   });
 
@@ -256,19 +373,73 @@ export class ProductsPageComponent implements OnInit {
     this.load();
   }
 
+  unitProfit(p: any): number {
+    return Number(p.discountPrice ?? p.sellingPrice ?? 0) - Number(p.purchasePrice ?? 0);
+  }
+
+  unitMarginPct(p: any): number {
+    const sell = Number(p.discountPrice ?? p.sellingPrice ?? 0);
+    if (sell <= 0) return 0;
+    return Number(((this.unitProfit(p) / sell) * 100).toFixed(1));
+  }
+
   thumbUrl(p: any): string | null {
-    const key = p?.images?.[0]?.fileAsset?.storageKey;
-    if (!key) return null;
-    const origin = environment.apiBaseUrl.replace(/\/api\/v1\/?$/, '');
-    return `${origin}/uploads/${key}`;
+    return resolveProductThumb(p);
+  }
+  swatch(colour?: string): string {
+    return colourHex(colour);
+  }
+  pickVariantSize(size: string): void {
+    const vp = this.variantProduct();
+    const colour = this.variantForm.controls.colour.value || '';
+    const skuParts = [vp?.sku, colour ? colour.slice(0, 3).toUpperCase() : '', size.replace(/\s+/g, '').toUpperCase()].filter(Boolean);
+    this.variantForm.patchValue({ size, ...(vp ? { sku: skuParts.join('-') } : {}) });
+  }
+  pickVariantColour(colour: string): void {
+    const vp = this.variantProduct();
+    const size = this.variantForm.controls.size.value || 'M';
+    this.variantForm.patchValue({
+      colour,
+      ...(vp ? { sku: `${vp.sku}-${colour.slice(0, 3).toUpperCase()}-${size.replace(/\s+/g, '').toUpperCase()}` } : {}),
+    });
   }
 
   load(): void {
     this.api.listCategories().subscribe({ next: (c) => this.categories.set(c), error: () => {} });
-    this.api.listProducts().subscribe({
-      next: (r) => this.products.set(r.items),
+    this.loadProducts();
+  }
+
+  loadProducts(): void {
+    this.api.listProducts(this.searchTerm.trim(), this.page(), this.limit()).subscribe({
+      next: (r) => {
+        this.products.set(r.items);
+        this.totalProducts.set(r.total);
+        this.totalPages.set(r.totalPages);
+      },
       error: (err) => this.error.set(err?.error?.error?.message || 'Failed to load products.'),
     });
+  }
+
+  onSearch(): void {
+    this.page.set(1);
+    this.loadProducts();
+  }
+
+  clearSearch(): void {
+    this.searchTerm = '';
+    this.page.set(1);
+    this.loadProducts();
+  }
+
+  onPageChange(nextPage: number): void {
+    this.page.set(nextPage);
+    this.loadProducts();
+  }
+
+  onLimitChange(nextLimit: number): void {
+    this.limit.set(nextLimit);
+    this.page.set(1);
+    this.loadProducts();
   }
 
   onNewProductFile(event: Event): void {
@@ -297,6 +468,7 @@ export class ProductsPageComponent implements OnInit {
       name: raw.name,
       sku: raw.sku,
       categoryId: raw.categoryId || null,
+      purchasePrice: Number(raw.purchasePrice || 0),
       sellingPrice: Number(raw.sellingPrice),
       taxRate: Number(raw.taxRate || 0),
       initialStock: Number(raw.initialStock || 0),
@@ -308,7 +480,7 @@ export class ProductsPageComponent implements OnInit {
       next: (created) => {
         const file = this.pendingNewFile;
         this.pendingNewFile = null;
-        this.prodForm.reset({ sellingPrice: 999, discountPrice: null, taxRate: 5, initialStock: 10, description: '' });
+        this.prodForm.reset({ purchasePrice: 400, sellingPrice: 700, discountPrice: null, taxRate: 5, initialStock: 10, description: '' });
         if (file && created?.id) {
           void this.uploadAndAttach(created.id, created.name, file);
         } else {
@@ -329,6 +501,7 @@ export class ProductsPageComponent implements OnInit {
     this.editingProduct.set(p);
     this.editForm.setValue({
       name: p.name || '',
+      purchasePrice: Number(p.purchasePrice || 0),
       sellingPrice: Number(p.sellingPrice || 0),
       discountPrice: p.discountPrice != null ? Number(p.discountPrice) : null,
       taxRate: Number(p.taxRate || 0),
@@ -345,6 +518,7 @@ export class ProductsPageComponent implements OnInit {
     this.api
       .updateProduct(ep.id, {
         name: raw.name,
+        purchasePrice: Number(raw.purchasePrice || 0),
         sellingPrice: Number(raw.sellingPrice),
         discountPrice: raw.discountPrice ? Number(raw.discountPrice) : null,
         taxRate: Number(raw.taxRate || 0),
@@ -373,7 +547,8 @@ export class ProductsPageComponent implements OnInit {
       size: 'M',
       colour: '',
       material: '',
-      sellingPrice: Number(p.discountPrice ?? p.sellingPrice ?? 999),
+      purchasePrice: Number(p.purchasePrice ?? 0),
+      sellingPrice: Number(p.discountPrice ?? p.sellingPrice ?? 700),
       initialStock: 10,
     });
   }
@@ -389,6 +564,7 @@ export class ProductsPageComponent implements OnInit {
         size: raw.size || undefined,
         colour: raw.colour || undefined,
         material: raw.material || undefined,
+        purchasePrice: Number(raw.purchasePrice || 0),
         sellingPrice: Number(raw.sellingPrice),
         initialStock: Number(raw.initialStock || 0),
       })
@@ -418,12 +594,12 @@ export class ProductsPageComponent implements OnInit {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const base64 = await this.readBase64(file);
+      const prepared = await prepareImageForUpload(file);
       this.api
         .uploadFile({
-          originalName: file.name,
-          mimeType: file.type || 'image/jpeg',
-          base64Content: base64,
+          originalName: prepared.originalName,
+          mimeType: prepared.mimeType,
+          base64Content: prepared.base64Content,
           purpose: 'product',
         })
         .subscribe({
@@ -448,26 +624,13 @@ export class ProductsPageComponent implements OnInit {
           },
           error: (err) => {
             this.busy.set(false);
-            this.error.set(err?.error?.error?.message || 'Photo upload failed (JPG/PNG/WEBP max 10MB).');
+            this.error.set(err?.error?.error?.message || 'Photo upload failed (max 10MB).');
           },
         });
     } catch {
       this.busy.set(false);
-      this.error.set('Could not read image file.');
+      this.error.set('Could not decode image file. Try a standard JPG, PNG, WEBP, or AVIF photo.');
     }
-  }
-
-  private readBase64(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => {
-        const res = String(reader.result || '');
-        const idx = res.indexOf(',');
-        resolve(idx >= 0 ? res.slice(idx + 1) : res);
-      };
-      reader.onerror = () => reject(reader.error);
-      reader.readAsDataURL(file);
-    });
   }
 
   archive(id: string): void {

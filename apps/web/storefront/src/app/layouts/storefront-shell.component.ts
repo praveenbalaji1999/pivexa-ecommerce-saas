@@ -94,12 +94,14 @@ import { StorefrontRealtimeService } from '../core/services/storefront-realtime.
           <div class="footer-col">
             <h4>PIVEXA Platform</h4>
             <a routerLink="/register-store">Register Your Store</a>
-            <a href="http://localhost:4201/login" target="_blank" rel="noopener">Merchant Admin</a>
-            <a href="http://localhost:4200/login" target="_blank" rel="noopener">Master Admin</a>
+            <a routerLink="/legal/terms">SaaS Terms of Service</a>
+            <a routerLink="/legal/privacy">Privacy Policy</a>
+            <a routerLink="/legal/refund">Refund &amp; Cancellation</a>
+            <a routerLink="/legal/aup">Acceptable Use Policy</a>
           </div>
         </div>
         <div class="footer-bottom">
-          <span>&copy; 2026 PIVEXA TECHNOLOGIES · Enterprise Multi-Tenant E-Commerce SaaS</span>
+          <span>&copy; 2027 PIVEXA TECHNOLOGIES · Enterprise Multi-Tenant E-Commerce SaaS</span>
         </div>
       </footer>
 

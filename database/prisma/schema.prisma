@@ -597,10 +597,11 @@ model StoreSetting {
   defaultTaxRate  Decimal  @default(0) @db.Decimal(5, 2)
   supportEmail    String?
   supportPhone    String?
-  seoTitle        String?
-  seoDescription  String?
-  socialLinksJson Json?
-  createdAt       DateTime @default(now())
+  seoTitle         String?
+  seoDescription   String?
+  socialLinksJson  Json?
+  bannerConfigJson Json?
+  createdAt        DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   tenant       Tenant     @relation(fields: [tenantId], references: [id], onDelete: Cascade)

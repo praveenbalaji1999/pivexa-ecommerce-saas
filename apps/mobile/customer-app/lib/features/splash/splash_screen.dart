@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/app_config.dart';
 import '../../shared/theme/pivexa_theme.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -21,6 +22,7 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final initial = AppConfig.appName.isNotEmpty ? AppConfig.appName[0].toUpperCase() : 'P';
     return Scaffold(
       backgroundColor: PivexaTheme.ink,
       body: SafeArea(
@@ -40,9 +42,9 @@ class _SplashScreenState extends State<SplashScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 alignment: Alignment.center,
-                child: const Text(
-                  'P',
-                  style: TextStyle(
+                child: Text(
+                  initial,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 32,
                     fontWeight: FontWeight.w900,
@@ -50,18 +52,19 @@ class _SplashScreenState extends State<SplashScreen> {
                 ),
               ),
               const SizedBox(height: 18),
-              const Text(
-                'PIVEXA',
-                style: TextStyle(
+              Text(
+                AppConfig.appName.toUpperCase(),
+                textAlign: TextAlign.center,
+                style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 26,
+                  fontSize: 24,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: 4.5,
+                  letterSpacing: 3.5,
                 ),
               ),
               const SizedBox(height: 8),
               const Text(
-                'CURATED BOUTIQUE COMMERCE',
+                'POWERED BY PIVEXA COMMERCE',
                 style: TextStyle(
                   color: Color(0xFF94A3B8),
                   fontSize: 11,

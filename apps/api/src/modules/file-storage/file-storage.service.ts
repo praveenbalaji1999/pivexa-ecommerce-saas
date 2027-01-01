@@ -12,7 +12,20 @@ const MIME_TO_EXT: Record<string, string> = {
   'image/png': 'png',
   'image/webp': 'webp',
   'application/pdf': 'pdf',
+  'video/mp4': 'mp4',
+  'video/webm': 'webm',
 };
+
+const ALLOWED_MEDIA_PURPOSES = new Set([
+  'product',
+  'category',
+  'logo',
+  'store_banner',
+  'ai_garment',
+  'ai_reference',
+  'instagram',
+  'invoice',
+]);
 
 @Injectable()
 export class FileStorageService {
@@ -22,8 +35,11 @@ export class FileStorageService {
     private readonly entitlementService: EntitlementService,
   ) {}
 
+  private buildPublicUrl(storageKey: string): string {
+    return `/uploads/${storageKey}`;
+  }
+
   async listAssets(tenantId: string, purpose?: string) {
-    const baseUrl = this.configService.get<string>('STORAGE_PUBLIC_BASE_URL', '/uploads');
     const items = await this.prisma.fileAsset.findMany({
       where: { tenantId, ...(purpose ? { purpose } : {}) },
       orderBy: { createdAt: 'desc' },
@@ -31,7 +47,7 @@ export class FileStorageService {
     });
     return items.map((a) => ({
       ...a,
-      publicUrl: `${baseUrl.replace(/\/$/, '')}/${a.storageKey}`,
+      publicUrl: this.buildPublicUrl(a.storageKey),
     }));
   }
 
@@ -84,10 +100,79 @@ export class FileStorageService {
       },
     });
 
-    const baseUrl = this.configService.get<string>('STORAGE_PUBLIC_BASE_URL', '/uploads');
     return {
       ...asset,
-      publicUrl: `${baseUrl.replace(/\/$/, '')}/${asset.storageKey}`,
+      publicUrl: this.buildPublicUrl(asset.storageKey),
+    };
+  }
+
+  async uploadMultipartMedia(
+    tenantId: string,
+    actorId: string,
+    file: { originalname: string; mimetype: string; buffer: Buffer; size: number } | undefined,
+    purpose = 'store_banner',
+  ) {
+    if (!file || !file.buffer || file.buffer.length === 0) {
+      throw new BadRequestException({ code: 'EMPTY_FILE', message: 'Please attach a valid video or image file.' });
+    }
+
+    const cleanPurpose = ALLOWED_MEDIA_PURPOSES.has(purpose) ? purpose : 'store_banner';
+    const mime = (file.mimetype || '').toLowerCase();
+    const isVideo = mime === 'video/mp4' || mime === 'video/webm';
+    const isImage = mime === 'image/jpeg' || mime === 'image/png' || mime === 'image/webp';
+    if (!isVideo && !isImage) {
+      throw new BadRequestException({
+        code: 'UNSUPPORTED_MEDIA_TYPE',
+        message: 'Only MP4/WebM videos or JPG/PNG/WEBP images are supported for store banners.',
+      });
+    }
+
+    const maxMb = isVideo
+      ? parseInt(this.configService.get<string>('MAX_VIDEO_UPLOAD_SIZE_MB', '50'), 10)
+      : parseInt(this.configService.get<string>('MAX_UPLOAD_SIZE_MB', '10'), 10);
+
+    if (file.buffer.length > maxMb * 1024 * 1024) {
+      throw new BadRequestException({
+        code: 'FILE_TOO_LARGE',
+        message: `File exceeds maximum allowed size of ${maxMb} MB.`,
+      });
+    }
+
+    if (!this.matchesMagicBytes(file.buffer, mime)) {
+      throw new BadRequestException({
+        code: 'INVALID_FILE_SIGNATURE',
+        message: `Uploaded file signature does not match declared media type "${mime}".`,
+      });
+    }
+
+    const sizeMb = file.buffer.length / (1024 * 1024);
+    await this.entitlementService.assertQuotaAvailable(tenantId, 'storage', sizeMb);
+
+    const ext = MIME_TO_EXT[mime];
+    const bucket = this.configService.get<string>('STORAGE_BUCKET', 'pivexa-assets');
+    const storageKey = `tenants/${tenantId}/${cleanPurpose}/${crypto.randomUUID()}.${ext}`;
+
+    const localBase = path.resolve(process.cwd(), 'uploads');
+    const fullPath = path.join(localBase, storageKey);
+    await fs.mkdir(path.dirname(fullPath), { recursive: true });
+    await fs.writeFile(fullPath, file.buffer);
+
+    const asset = await this.prisma.fileAsset.create({
+      data: {
+        tenantId,
+        storageKey,
+        bucket,
+        originalName: (file.originalname || `banner.${ext}`).trim().slice(0, 200),
+        mimeType: mime,
+        sizeBytes: file.buffer.length,
+        purpose: cleanPurpose,
+        uploadedById: actorId,
+      },
+    });
+
+    return {
+      ...asset,
+      publicUrl: this.buildPublicUrl(asset.storageKey),
     };
   }
 
@@ -126,6 +211,12 @@ export class FileStorageService {
     }
     if (mime === 'application/pdf') {
       return buf.subarray(0, 4).toString('ascii') === '%PDF';
+    }
+    if (mime === 'video/mp4') {
+      return buf.length >= 12 && buf.subarray(4, 8).toString('ascii') === 'ftyp';
+    }
+    if (mime === 'video/webm') {
+      return buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3;
     }
     return false;
   }

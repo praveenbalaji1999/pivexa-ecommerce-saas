@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/state/app_providers.dart';
 import '../../shared/theme/pivexa_theme.dart';
 import '../../shared/widgets/async_state_view.dart';
@@ -16,15 +17,7 @@ class HomeScreen extends ConsumerWidget {
     return (((s - d) / s) * 100).round();
   }
 
-  String? _primaryImage(Map<String, dynamic> p) {
-    final imgs = p['images'] as List<dynamic>?;
-    if (imgs != null && imgs.isNotEmpty) {
-      final first = imgs.first as Map<String, dynamic>?;
-      final url = first?['url']?.toString();
-      if (url != null && url.startsWith('http')) return url;
-    }
-    return null;
-  }
+  String? _primaryImage(Map<String, dynamic> p) => AppConfig.resolveProductImage(p);
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -32,7 +25,7 @@ class HomeScreen extends ConsumerWidget {
     final categoriesAsync = ref.watch(categoriesProvider);
     final productsAsync = ref.watch(productsProvider(null));
 
-    final storeName = storeAsync.valueOrNull?['storeName'] as String? ?? 'PIVEXA Store';
+    final storeName = storeAsync.valueOrNull?['storeName'] as String? ?? AppConfig.appName;
     final currency = storeAsync.valueOrNull?['currency'] as String? ?? 'INR';
     final symbol = currency == 'INR' ? '₹' : '$currency ';
 

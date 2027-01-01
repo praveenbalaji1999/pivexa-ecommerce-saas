@@ -100,15 +100,15 @@ export class OrdersService {
 
     let subtotal = 0;
     let totalTax = 0;
-    const preparedItems: Array<{
+    const rawLines: Array<{
       productId: string;
       variantId: string | null;
       productNameSnapshot: string;
       skuSnapshot: string;
       quantity: number;
       unitPrice: number;
-      taxAmount: number;
-      totalAmount: number;
+      lineSub: number;
+      taxRate: number;
     }> = [];
 
     for (const reqItem of dto.items) {
@@ -130,17 +130,19 @@ export class OrdersService {
         });
       }
 
-      const unitPrice = Number(
-        variant?.sellingPrice ?? product.discountPrice ?? product.sellingPrice,
+      const catalogPrice = Number(
+        variant?.discountPrice ?? variant?.sellingPrice ?? product.discountPrice ?? product.sellingPrice,
       );
+      const unitPrice =
+        reqItem.unitPriceOverride !== undefined && reqItem.unitPriceOverride >= 0
+          ? Number(reqItem.unitPriceOverride.toFixed(2))
+          : catalogPrice;
       const lineSub = Number((unitPrice * reqItem.quantity).toFixed(2));
       const rate = taxEnabled ? Number(product.taxRate ?? defaultTaxRate) : 0;
-      const lineTax = Number(((lineSub * rate) / 100).toFixed(2));
 
       subtotal = Number((subtotal + lineSub).toFixed(2));
-      totalTax = Number((totalTax + lineTax).toFixed(2));
 
-      preparedItems.push({
+      rawLines.push({
         productId: product.id,
         variantId: variant?.id ?? null,
         productNameSnapshot: variant
@@ -149,14 +151,32 @@ export class OrdersService {
         skuSnapshot: variant?.sku ?? product.sku,
         quantity: reqItem.quantity,
         unitPrice,
-        taxAmount: lineTax,
-        totalAmount: Number((lineSub + lineTax).toFixed(2)),
+        lineSub,
+        taxRate: rate,
       });
     }
 
     const discountAmount = Number(
       Math.min(subtotal, Math.max(0, dto.discountAmount ?? 0)).toFixed(2),
     );
+    const discountRatio = subtotal > 0 ? discountAmount / subtotal : 0;
+
+    const preparedItems = rawLines.map((line) => {
+      const taxableLineSub = Math.max(0, line.lineSub * (1 - discountRatio));
+      const lineTax = Number(((taxableLineSub * line.taxRate) / 100).toFixed(2));
+      totalTax = Number((totalTax + lineTax).toFixed(2));
+      return {
+        productId: line.productId,
+        variantId: line.variantId,
+        productNameSnapshot: line.productNameSnapshot,
+        skuSnapshot: line.skuSnapshot,
+        quantity: line.quantity,
+        unitPrice: line.unitPrice,
+        taxAmount: lineTax,
+        totalAmount: Number((taxableLineSub + lineTax).toFixed(2)),
+      };
+    });
+
     const totalAmount = Number(Math.max(0, subtotal - discountAmount + totalTax).toFixed(2));
     const orderNumber = `POS-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${Math.floor(100000 + Math.random() * 900000)}`;
     const idempotencyKey =
@@ -311,6 +331,11 @@ export class OrdersService {
       tenantId,
       ...(query.orderStatus ? { orderStatus: query.orderStatus } : {}),
       ...(query.paymentStatus ? { paymentStatus: query.paymentStatus } : {}),
+      ...(query.channel === 'OFFLINE'
+        ? { orderNumber: { startsWith: 'POS-' } }
+        : query.channel === 'ONLINE'
+          ? { NOT: { orderNumber: { startsWith: 'POS-' } } }
+          : {}),
       ...(query.search
         ? {
             OR: [
@@ -327,6 +352,22 @@ export class OrdersService {
         where,
         include: {
           customer: { select: { id: true, fullName: true, email: true, phone: true } },
+          items: {
+            include: {
+              product: {
+                select: {
+                  id: true,
+                  sku: true,
+                  images: {
+                    include: { fileAsset: { select: { storageKey: true } } },
+                    orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+                    take: 1,
+                  },
+                },
+              },
+              variant: { select: { id: true, size: true, colour: true, sku: true } },
+            },
+          },
           _count: { select: { items: true } },
         },
         orderBy: { createdAt: query.sortOrder },
@@ -348,7 +389,22 @@ export class OrdersService {
       },
       include: {
         customer: { select: { id: true, fullName: true, email: true, phone: true } },
-        items: true,
+        items: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                sku: true,
+                images: {
+                  include: { fileAsset: { select: { storageKey: true } } },
+                  orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+                  take: 1,
+                },
+              },
+            },
+            variant: { select: { id: true, size: true, colour: true, sku: true } },
+          },
+        },
         statusHistory: { orderBy: { createdAt: 'desc' } },
         payments: { orderBy: { createdAt: 'desc' } },
         refunds: { orderBy: { createdAt: 'desc' } },
@@ -363,7 +419,25 @@ export class OrdersService {
   async listCustomerOrders(tenantId: string, customerId: string) {
     return this.prisma.order.findMany({
       where: { tenantId, customerId },
-      include: { items: true, payments: { orderBy: { createdAt: 'desc' }, take: 1 } },
+      include: {
+        items: {
+          include: {
+            product: {
+              select: {
+                id: true,
+                sku: true,
+                images: {
+                  include: { fileAsset: { select: { storageKey: true } } },
+                  orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+                  take: 1,
+                },
+              },
+            },
+            variant: { select: { id: true, size: true, colour: true, sku: true } },
+          },
+        },
+        payments: { orderBy: { createdAt: 'desc' }, take: 1 },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }

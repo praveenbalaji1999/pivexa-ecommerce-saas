@@ -3,12 +3,14 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatSelectModule } from '@angular/material/select';
+import { BUSINESS_CATEGORY_GROUPS, CUSTOM_BUSINESS_CATEGORY_VALUE } from '@pivexa/api-contracts';
 import { TenantAuthService } from '../../core/services/tenant-auth.service';
 
 @Component({
   selector: 'pvx-ta-register',
   standalone: true,
-  imports: [RouterLink, ReactiveFormsModule, MatFormFieldModule, MatInputModule],
+  imports: [RouterLink, ReactiveFormsModule, MatFormFieldModule, MatInputModule, MatSelectModule],
   template: `
     <div class="auth-page">
       <div class="shell-card">
@@ -41,11 +43,39 @@ import { TenantAuthService } from '../../core/services/tenant-auth.service';
             <mat-form-field appearance="outline"><mat-label>Business Email</mat-label><input matInput type="email" formControlName="email" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Phone Number</mat-label><input matInput formControlName="phone" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>Password (min 8 chars)</mat-label><input matInput type="password" formControlName="password" /></mat-form-field>
-            <mat-form-field appearance="outline"><mat-label>Business Category</mat-label><input matInput formControlName="businessCategory" /></mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>Business Category</mat-label>
+              <mat-select formControlName="businessCategory">
+                @for (grp of categoryGroups; track grp.group) {
+                  <mat-optgroup [label]="grp.group">
+                    @for (opt of grp.options; track opt) {
+                      <mat-option [value]="opt">{{ opt }}</mat-option>
+                    }
+                  </mat-optgroup>
+                }
+                <mat-option [value]="otherValue">Other (Custom Business Category)</mat-option>
+              </mat-select>
+            </mat-form-field>
+            @if (form.controls.businessCategory.value === otherValue) {
+              <mat-form-field appearance="outline" class="full">
+                <mat-label>Enter Your Business Category</mat-label>
+                <input matInput formControlName="customBusinessCategory" placeholder="e.g. Solar Panels, Florist, Tailoring..." />
+              </mat-form-field>
+            }
             <mat-form-field appearance="outline" class="full"><mat-label>Business Address</mat-label><input matInput formControlName="addressLine1" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>City</mat-label><input matInput formControlName="city" /></mat-form-field>
             <mat-form-field appearance="outline"><mat-label>State</mat-label><input matInput formControlName="state" /></mat-form-field>
             <mat-form-field appearance="outline" class="full"><mat-label>Country</mat-label><input matInput formControlName="country" /></mat-form-field>
+
+            <label class="legal-consent full">
+              <input type="checkbox" formControlName="acceptedTerms" />
+              <span>
+                I agree to the PIVEXA
+                <a routerLink="/legal/terms" target="_blank">SaaS Terms of Service</a>,
+                <a routerLink="/legal/privacy" target="_blank">Privacy Policy</a>, and
+                <a routerLink="/legal/refund" target="_blank">Refund &amp; Cancellation Policy</a>.
+              </span>
+            </label>
 
             @if (error()) {
               <div class="error full">{{ error() }}</div>
@@ -115,6 +145,8 @@ import { TenantAuthService } from '../../core/services/tenant-auth.service';
       .grid-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
       .full { grid-column: 1 / -1; }
       .error { padding: 11px 14px; border-radius: 10px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; font-size: 13px; margin-bottom: 10px; }
+      .legal-consent { display: flex; align-items: flex-start; gap: 9px; font-size: 12.5px; color: #475569; margin: 2px 0 12px; cursor: pointer; line-height: 1.5; }
+      .legal-consent a { color: #0f172a; font-weight: 700; text-decoration: underline; }
       .submit-btn {
         width: 100%;
         height: 48px;
@@ -145,6 +177,8 @@ export class TenantRegisterPageComponent {
   private readonly auth = inject(TenantAuthService);
   private readonly router = inject(Router);
 
+  readonly categoryGroups = BUSINESS_CATEGORY_GROUPS;
+  readonly otherValue = CUSTOM_BUSINESS_CATEGORY_VALUE;
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly form = this.fb.nonNullable.group({
@@ -153,18 +187,30 @@ export class TenantRegisterPageComponent {
     email: ['', [Validators.required, Validators.email]],
     phone: ['', [Validators.required, Validators.minLength(7)]],
     password: ['', [Validators.required, Validators.minLength(8)]],
-    businessCategory: ['Fashion & Apparel', Validators.required],
+    businessCategory: ['Clothing & Apparel Boutique', Validators.required],
+    customBusinessCategory: [''],
     addressLine1: ['', Validators.required],
     city: ['', Validators.required],
     state: ['', Validators.required],
     country: ['India', Validators.required],
+    acceptedTerms: [false, Validators.requiredTrue],
   });
 
   submit(): void {
     if (this.form.invalid) return;
+    const raw = this.form.getRawValue();
+    const resolvedCategory =
+      raw.businessCategory === this.otherValue
+        ? raw.customBusinessCategory.trim()
+        : raw.businessCategory;
+    if (!resolvedCategory || resolvedCategory.length < 2) {
+      this.error.set('Please enter your business category.');
+      return;
+    }
     this.loading.set(true);
     this.error.set(null);
-    this.auth.registerTenant(this.form.getRawValue()).subscribe({
+    const { customBusinessCategory: _ignored, acceptedTerms: _terms, ...payload } = raw;
+    this.auth.registerTenant({ ...payload, businessCategory: resolvedCategory }).subscribe({
       next: () => {
         this.loading.set(false);
         void this.router.navigate(['/dashboard']);

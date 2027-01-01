@@ -4,7 +4,7 @@ import { environment } from '../../../environments/environment';
 import { StoreContextService } from './store-context.service';
 
 export interface StorefrontStockEvent {
-  type: 'CONNECTED' | 'STOCK_UPDATED';
+  type: 'CONNECTED' | 'STOCK_UPDATED' | 'STORE_SETTINGS_UPDATED';
   productIds?: string[];
   timestamp?: string;
 }
@@ -23,6 +23,7 @@ export class StorefrontRealtimeService {
 
   readonly connected = signal(false);
   readonly stockUpdated$ = new Subject<StorefrontStockEvent>();
+  readonly storeSettingsUpdated$ = new Subject<StorefrontStockEvent>();
 
   connect(): void {
     if (this.active || typeof fetch === 'undefined') return;
@@ -87,6 +88,8 @@ export class StorefrontRealtimeService {
             const parsed = JSON.parse(dataLine.slice(5).trim()) as StorefrontStockEvent;
             if (parsed.type === 'STOCK_UPDATED') {
               this.stockUpdated$.next(parsed);
+            } else if (parsed.type === 'STORE_SETTINGS_UPDATED') {
+              this.storeSettingsUpdated$.next(parsed);
             }
           } catch {
             // Ignore heartbeat comments

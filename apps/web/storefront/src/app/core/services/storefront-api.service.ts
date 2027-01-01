@@ -46,9 +46,12 @@ export class StorefrontApiService {
     sortBy?: string;
     sortOrder?: 'asc' | 'desc';
     featured?: boolean;
+    page?: number;
     limit?: number;
   } = {}): Observable<PaginatedResult<any>> {
-    let params = new HttpParams().set('limit', String(filters.limit ?? 24));
+    let params = new HttpParams()
+      .set('page', String(filters.page ?? 1))
+      .set('limit', String(filters.limit ?? 12));
     if (filters.search) params = params.set('search', filters.search);
     if (filters.categoryId) params = params.set('categoryId', filters.categoryId);
     if (filters.minPrice !== undefined) params = params.set('minPrice', String(filters.minPrice));

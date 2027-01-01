@@ -30,6 +30,12 @@ export class PosSaleItemDto {
   @IsInt()
   @Min(1)
   quantity!: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  unitPriceOverride?: number;
 }
 
 export class CreatePosSaleDto {
@@ -86,6 +92,10 @@ export class ListOrdersQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsEnum(PaymentStatus)
   paymentStatus?: PaymentStatus;
+
+  @IsOptional()
+  @IsIn(['ONLINE', 'OFFLINE'])
+  channel?: 'ONLINE' | 'OFFLINE';
 }
 
 export class UpdateOrderStatusDto {

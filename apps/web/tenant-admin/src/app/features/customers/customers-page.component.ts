@@ -1,17 +1,18 @@
 import { DatePipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TenantAdminApiService } from '../../core/services/tenant-admin-api.service';
+import { PaginationBarComponent } from '../../shared/components/pagination-bar.component';
 
 @Component({
   selector: 'pvx-ta-customers',
   standalone: true,
-  imports: [DatePipe, ReactiveFormsModule, MatCardModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [DatePipe, FormsModule, ReactiveFormsModule, MatCardModule, MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule, PaginationBarComponent],
   template: `
     <div class="head"><h1>Customers & Discount Coupons</h1><p>View registered shoppers and manage promotional coupon codes.</p></div>
     @if (feedback()) { <div class="banner ok">{{ feedback() }}</div> }
@@ -39,9 +40,15 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
     </mat-card>
 
     <mat-card class="panel">
-      <h2>Customers ({{ customers().length }})</h2>
+      <div class="list-head">
+        <h2>Customers ({{ totalCustomers() }})</h2>
+        <div class="search-row">
+          <input type="search" class="search-inp" [(ngModel)]="searchTerm" (keyup.enter)="onSearch()" placeholder="Search customer name or email..." />
+          <button mat-stroked-button type="button" (click)="onSearch()">Search</button>
+        </div>
+      </div>
       @if (customers().length === 0) {
-        <p class="empty">No customers have registered on your storefront yet.</p>
+        <p class="empty">No customers found.</p>
       } @else {
         <table class="tbl">
           <thead><tr><th>Name</th><th>Email</th><th>Orders</th><th>Status</th><th>Joined</th></tr></thead>
@@ -51,6 +58,15 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
             }
           </tbody>
         </table>
+        <pvx-ta-pagination
+          label="customers"
+          [page]="page()"
+          [limit]="limit()"
+          [total]="totalCustomers()"
+          [totalPages]="totalPages()"
+          (pageChange)="onPageChange($event)"
+          (limitChange)="onLimitChange($event)"
+        />
       }
     </mat-card>
   `,
@@ -70,6 +86,10 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
       .chip { background: #f1f5f9; padding: 4px 10px; border-radius: 999px; font-size: 12px; }
       .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
       .tbl th, .tbl td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #e2e8f0; }
+      .list-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+      .list-head h2 { margin: 0; }
+      .search-row { display: flex; gap: 8px; align-items: center; }
+      .search-inp { border: 1px solid #cbd5e1; border-radius: 9px; padding: 7px 12px; font-size: 13px; min-width: 220px; font-family: inherit; }
       .empty { color: #64748b; font-size: 13px; }
     `,
   ],
@@ -79,6 +99,11 @@ export class CustomersPageComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
 
   readonly customers = signal<any[]>([]);
+  readonly page = signal(1);
+  readonly limit = signal(15);
+  readonly totalCustomers = signal(0);
+  readonly totalPages = signal(1);
+  searchTerm = '';
   readonly coupons = signal<any[]>([]);
   readonly feedback = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -94,8 +119,31 @@ export class CustomersPageComponent implements OnInit {
   }
 
   load(): void {
-    this.api.listCustomers().subscribe({ next: (r) => this.customers.set(r.items), error: () => {} });
+    this.api.listCustomers(this.searchTerm.trim(), this.page(), this.limit()).subscribe({
+      next: (r) => {
+        this.customers.set(r.items);
+        this.totalCustomers.set(r.total);
+        this.totalPages.set(r.totalPages);
+      },
+      error: () => {},
+    });
     this.api.listCoupons().subscribe({ next: (c) => this.coupons.set(c), error: () => {} });
+  }
+
+  onSearch(): void {
+    this.page.set(1);
+    this.load();
+  }
+
+  onPageChange(p: number): void {
+    this.page.set(p);
+    this.load();
+  }
+
+  onLimitChange(l: number): void {
+    this.limit.set(l);
+    this.page.set(1);
+    this.load();
   }
 
   createCoupon(): void {

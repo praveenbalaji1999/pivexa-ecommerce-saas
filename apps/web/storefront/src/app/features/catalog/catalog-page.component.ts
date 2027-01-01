@@ -1,7 +1,7 @@
 import { CurrencyPipe } from '@angular/common';
 import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -9,17 +9,28 @@ import { Subscription } from 'rxjs';
 import { StoreContextService } from '../../core/services/store-context.service';
 import { StorefrontApiService } from '../../core/services/storefront-api.service';
 import { StorefrontRealtimeService } from '../../core/services/storefront-realtime.service';
+import { StorefrontPaginationComponent } from '../../shared/components/pagination.component';
 import {
+  colourHex,
   discountPercent,
   getAvailableStock,
   isProductOutOfStock,
   resolveProductImage,
+  uniqueProductColours,
 } from '../../shared/utils/product-image.util';
 
 @Component({
   selector: 'pvx-sf-catalog',
   standalone: true,
-  imports: [CurrencyPipe, FormsModule, RouterLink, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    CurrencyPipe,
+    FormsModule,
+    RouterLink,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+    StorefrontPaginationComponent,
+  ],
   template: `
     <div class="container">
       <div class="header">
@@ -30,25 +41,25 @@ import {
       <div class="filter-bar">
         <mat-form-field appearance="outline" class="grow">
           <mat-label>Search apparel, kurtas, bags...</mat-label>
-          <input matInput [(ngModel)]="search" (keyup.enter)="load()" />
+          <input matInput [(ngModel)]="search" (keyup.enter)="applyFilters()" />
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Category</mat-label>
-          <mat-select [(ngModel)]="categoryId" (selectionChange)="load()">
+          <mat-select [(ngModel)]="categoryId" (selectionChange)="applyFilters()">
             <mat-option value="">All Categories</mat-option>
             @for (c of categories(); track c.id) { <mat-option [value]="c.id">{{ c.name }}</mat-option> }
           </mat-select>
         </mat-form-field>
         <mat-form-field appearance="outline">
           <mat-label>Sort By</mat-label>
-          <mat-select [(ngModel)]="sort" (selectionChange)="load()">
+          <mat-select [(ngModel)]="sort" (selectionChange)="applyFilters()">
             <mat-option value="createdAt:desc">Newest Arrivals</mat-option>
             <mat-option value="price:asc">Price: Low to High</mat-option>
             <mat-option value="price:desc">Price: High to Low</mat-option>
             <mat-option value="name:asc">Alphabetical A–Z</mat-option>
           </mat-select>
         </mat-form-field>
-        <button class="btn-search" (click)="load()">Apply</button>
+        <button class="btn-search" (click)="applyFilters()">Apply</button>
       </div>
 
       @if (products().length === 0) {
@@ -79,6 +90,13 @@ import {
                   }
                 </div>
                 <a [routerLink]="['/product', p.slug]" class="title">{{ p.name }}</a>
+                @if (colours(p).length > 0) {
+                  <div class="swatch-strip">
+                    @for (col of colours(p); track col) {
+                      <span class="swatch-mini" [style.background]="swatch(col)" [title]="col"></span>
+                    }
+                  </div>
+                }
                 <div class="price-row">
                   <span class="now">{{ (p.discountPrice ?? p.sellingPrice) | currency: currency() : 'symbol' : '1.0-0' }}</span>
                   @if (p.discountPrice && p.discountPrice < p.sellingPrice) {
@@ -92,6 +110,16 @@ import {
             </article>
           }
         </div>
+
+        <pvx-sf-pagination
+          label="products"
+          [page]="page()"
+          [limit]="limit()"
+          [total]="total()"
+          [totalPages]="totalPages()"
+          (pageChange)="onPageChange($event)"
+          (limitChange)="onLimitChange($event)"
+        />
       }
     </div>
   `,
@@ -150,6 +178,8 @@ import {
       .body { padding: 16px; display: flex; flex-direction: column; gap: 6px; flex: 1; }
       .cat { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--pvx-muted); }
       .title { font-weight: 600; font-size: 15px; color: var(--pvx-ink); text-decoration: none; }
+      .swatch-strip { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+      .swatch-mini { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.25); display: inline-block; }
       .price-row { display: flex; gap: 8px; align-items: baseline; margin: 4px 0 8px; }
       .now { font-size: 18px; font-weight: 700; }
       .mrp { font-size: 13px; color: #94a3b8; text-decoration: line-through; }
@@ -175,11 +205,16 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
   private readonly api = inject(StorefrontApiService);
   private readonly realtime = inject(StorefrontRealtimeService);
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private stockSub?: Subscription;
 
   search = '';
   categoryId = '';
   sort = 'createdAt:desc';
+  readonly page = signal(1);
+  readonly limit = signal(12);
+  readonly total = signal(0);
+  readonly totalPages = signal(1);
   readonly categories = signal<any[]>([]);
   readonly products = signal<any[]>([]);
 
@@ -191,6 +226,12 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
   }
   savings(p: any): number {
     return discountPercent(p.sellingPrice, p.discountPrice);
+  }
+  colours(p: any): string[] {
+    return uniqueProductColours(p);
+  }
+  swatch(c?: string): string {
+    return colourHex(c);
   }
   stockCount(p: any): number {
     return getAvailableStock(p);
@@ -210,6 +251,10 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
     this.route.queryParamMap.subscribe((params) => {
       this.categoryId = params.get('categoryId') || '';
       this.search = params.get('search') || '';
+      const qPage = Number(params.get('page') || 1);
+      const qLimit = Number(params.get('limit') || this.limit());
+      this.page.set(qPage >= 1 ? qPage : 1);
+      if ([12, 24, 48].includes(qLimit)) this.limit.set(qLimit);
       this.load();
     });
     this.stockSub = this.realtime.stockUpdated$.subscribe(() => this.load());
@@ -217,6 +262,37 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.stockSub?.unsubscribe();
+  }
+
+  applyFilters(): void {
+    this.page.set(1);
+    this.syncQueryParams();
+  }
+
+  onPageChange(nextPage: number): void {
+    this.page.set(nextPage);
+    this.syncQueryParams();
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  onLimitChange(nextLimit: number): void {
+    this.limit.set(nextLimit);
+    this.page.set(1);
+    this.syncQueryParams();
+  }
+
+  private syncQueryParams(): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: {
+        categoryId: this.categoryId || null,
+        search: this.search.trim() || null,
+        page: this.page() > 1 ? this.page() : null,
+        limit: this.limit() !== 12 ? this.limit() : null,
+      },
+      queryParamsHandling: 'merge',
+    });
+    this.load();
   }
 
   load(): void {
@@ -227,7 +303,16 @@ export class CatalogPageComponent implements OnInit, OnDestroy {
         categoryId: this.categoryId || undefined,
         sortBy,
         sortOrder,
+        page: this.page(),
+        limit: this.limit(),
       })
-      .subscribe({ next: (r) => this.products.set(r.items), error: () => {} });
+      .subscribe({
+        next: (r) => {
+          this.products.set(r.items);
+          this.total.set(r.total);
+          this.totalPages.set(r.totalPages);
+        },
+        error: () => {},
+      });
   }
 }

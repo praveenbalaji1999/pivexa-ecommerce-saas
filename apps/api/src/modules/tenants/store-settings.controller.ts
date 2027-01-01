@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Get, Patch } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, Optional, Patch } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ActorType, Prisma } from '@prisma/client';
 import {
@@ -11,6 +11,7 @@ import { CurrentTenant } from '../../common/decorators/current-tenant.decorator'
 import { AuthenticatedActor, TenantContext } from '../../common/types/request-context.type';
 import { PrismaService } from '../../database/prisma.service';
 import { AuditLogsService } from '../audit-logs/audit-logs.service';
+import { RealtimeEventsService } from '../realtime/realtime-events.service';
 import { UpdateStoreSettingDto } from './dto/store-settings.dto';
 
 @ApiTags('Store Settings')
@@ -19,6 +20,7 @@ export class StoreSettingsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditLogs: AuditLogsService,
+    @Optional() private readonly realtime?: RealtimeEventsService,
   ) {}
 
   @Public()
@@ -46,6 +48,7 @@ export class StoreSettingsController {
         seoTitle: true,
         seoDescription: true,
         socialLinksJson: true,
+        bannerConfigJson: true,
       },
     });
   }
@@ -88,6 +91,7 @@ export class StoreSettingsController {
         seoTitle: dto.seoTitle,
         seoDescription: dto.seoDescription,
         socialLinksJson: (dto.socialLinksJson ?? Prisma.JsonNull) as Prisma.InputJsonValue,
+        bannerConfigJson: (dto.bannerConfigJson ?? Prisma.JsonNull) as Prisma.InputJsonValue,
       },
       update: {
         ...(dto.storeName !== undefined ? { storeName: dto.storeName.trim() } : {}),
@@ -107,6 +111,9 @@ export class StoreSettingsController {
         ...(dto.socialLinksJson !== undefined
           ? { socialLinksJson: dto.socialLinksJson as Prisma.InputJsonValue }
           : {}),
+        ...(dto.bannerConfigJson !== undefined
+          ? { bannerConfigJson: dto.bannerConfigJson as Prisma.InputJsonValue }
+          : {}),
       },
     });
 
@@ -119,6 +126,7 @@ export class StoreSettingsController {
       resourceId: updated.id,
     });
 
+    this.realtime?.emitStoreSettingsUpdated(tenant.tenantId);
     return updated;
   }
 }

@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { PlanDto } from '@pivexa/api-contracts';
 import { MasterAdminApiService } from '../../core/services/master-admin-api.service';
+import { PivexaModalService } from '../../shared/components/pivexa-modal.service';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
 
 @Component({
@@ -140,6 +141,7 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
 export class PlansPageComponent implements OnInit {
   private readonly api = inject(MasterAdminApiService);
   private readonly fb = inject(FormBuilder);
+  private readonly modal = inject(PivexaModalService);
 
   readonly loading = signal(true);
   readonly saving = signal(false);
@@ -231,10 +233,15 @@ export class PlansPageComponent implements OnInit {
     });
   }
 
-  deletePlan(plan: PlanDto): void {
-    if (!window.confirm(`Delete plan "${plan.name}"? Only plans without active subscribers can be deleted.`)) {
-      return;
-    }
+  async deletePlan(plan: PlanDto): Promise<void> {
+    const ok = await this.modal.confirm({
+      eyebrow: 'SUBSCRIPTION PLANS',
+      title: `Delete "${plan.name}"?`,
+      subtitle: 'Only subscription plans without active subscribers can be permanently removed.',
+      tone: 'danger',
+      confirmText: 'Delete Plan',
+    });
+    if (!ok) return;
     this.api.deletePlan(plan.id).subscribe({
       next: () => {
         this.feedback.set(`Plan "${plan.name}" deleted.`);

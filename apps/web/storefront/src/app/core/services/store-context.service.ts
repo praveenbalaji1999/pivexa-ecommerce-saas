@@ -5,6 +5,25 @@ import { map, tap } from 'rxjs';
 import { ApiSuccessResponse } from '@pivexa/api-contracts';
 import { environment } from '../../../environments/environment';
 
+export interface PublicStoreBannerConfig {
+  mediaType?: 'IMAGE' | 'VIDEO';
+  layout?: 'CINEMATIC_FULL' | 'SPLIT_EDITORIAL' | 'CARD_SHOWCASE';
+  height?: 'COMPACT' | 'STANDARD' | 'TALL';
+  videoUrl?: string;
+  videoPosterUrl?: string;
+  imageUrl?: string;
+  badge?: string;
+  headline?: string;
+  subheadline?: string;
+  ctaText?: string;
+  secondaryCtaText?: string;
+  overlayOpacity?: number;
+  autoplay?: boolean;
+  loop?: boolean;
+  muted?: boolean;
+  showEditorPick?: boolean;
+}
+
 export interface PublicStoreBranding {
   storeName: string;
   tagline?: string | null;
@@ -15,6 +34,7 @@ export interface PublicStoreBranding {
   seoDescription?: string | null;
   supportEmail?: string | null;
   supportPhone?: string | null;
+  bannerConfigJson?: PublicStoreBannerConfig | null;
 }
 
 @Injectable({ providedIn: 'root' })

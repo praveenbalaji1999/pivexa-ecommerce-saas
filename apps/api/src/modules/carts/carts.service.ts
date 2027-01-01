@@ -18,7 +18,20 @@ export class CartsService {
         items: {
           include: {
             product: {
-              select: { id: true, name: true, slug: true, sku: true, sellingPrice: true, discountPrice: true, taxRate: true },
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                sku: true,
+                sellingPrice: true,
+                discountPrice: true,
+                taxRate: true,
+                images: {
+                  include: { fileAsset: { select: { storageKey: true } } },
+                  orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+                  take: 1,
+                },
+              },
             },
             variant: {
               select: { id: true, sku: true, size: true, colour: true, sellingPrice: true, discountPrice: true },

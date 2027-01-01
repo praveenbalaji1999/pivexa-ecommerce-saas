@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   Public,
@@ -8,7 +8,7 @@ import {
 import { CurrentTenant } from '../../common/decorators/current-tenant.decorator';
 import { RequireFeature } from '../../common/decorators/entitlement.decorators';
 import { TenantContext } from '../../common/types/request-context.type';
-import { GenerateProductQrDto, QrLabelFormat } from './dto/qr.dto';
+import { BatchPrintQrLabelsDto, GenerateProductQrDto, QrLabelFormat } from './dto/qr.dto';
 import { QrService } from './qr.service';
 
 @ApiTags('QR Code Management')
@@ -43,11 +43,21 @@ export class QrController {
   }
 
   @ApiBearerAuth()
+  @Post('labels/batch')
+  @TenantScoped()
+  @RequirePermissions('tenant:qr:manage')
+  @RequireFeature('QR_CODES')
+  @ApiOperation({ summary: 'Generate a multi-product printable QR sticker sheet or thermal roll batch' })
+  getBatchLabels(@CurrentTenant() tenant: TenantContext, @Body() dto: BatchPrintQrLabelsDto) {
+    return this.qrService.getBatchPrintableLabels(tenant.tenantId, tenant.slug, dto);
+  }
+
+  @ApiBearerAuth()
   @Get(':id/label')
   @TenantScoped()
   @RequirePermissions('tenant:qr:manage')
   @RequireFeature('QR_CODES')
-  @ApiOperation({ summary: 'Generate printable SVG & HTML QR label in requested label size' })
+  @ApiOperation({ summary: 'Generate printable SVG, PNG & HTML QR label in requested label size' })
   getLabel(
     @CurrentTenant() tenant: TenantContext,
     @Param('id') id: string,
@@ -62,5 +72,14 @@ export class QrController {
       format,
       Number.isFinite(parsedCopies) ? parsedCopies : undefined,
     );
+  }
+
+  @ApiBearerAuth()
+  @Delete(':id')
+  @TenantScoped()
+  @RequirePermissions('tenant:qr:manage')
+  @ApiOperation({ summary: 'Delete a generated product QR code for the current tenant' })
+  remove(@CurrentTenant() tenant: TenantContext, @Param('id') id: string) {
+    return this.qrService.deleteQrCode(tenant.tenantId, id);
   }
 }

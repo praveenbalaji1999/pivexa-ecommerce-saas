@@ -12,6 +12,6 @@ export class RegisterBase64FileDto {
   base64Content!: string;
 
   @IsOptional()
-  @IsIn(['product', 'category', 'logo', 'ai_garment', 'ai_reference', 'instagram', 'invoice'])
+  @IsIn(['product', 'category', 'logo', 'store_banner', 'ai_garment', 'ai_reference', 'instagram', 'invoice'])
   purpose = 'product';
 }

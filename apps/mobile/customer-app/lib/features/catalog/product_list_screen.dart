@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/state/app_providers.dart';
 import '../../shared/theme/pivexa_theme.dart';
 import '../../shared/widgets/async_state_view.dart';
@@ -73,14 +74,24 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                         ),
                         child: Row(
                           children: [
-                            Container(
-                              width: 68,
-                              height: 82,
-                              decoration: BoxDecoration(
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                width: 68,
+                                height: 82,
                                 color: const Color(0xFFF5F3EF),
-                                borderRadius: BorderRadius.circular(12),
+                                child: AppConfig.resolveProductImage(p) != null
+                                    ? Image.network(
+                                        AppConfig.resolveProductImage(p)!,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (_, __, ___) => const Icon(
+                                          Icons.checkroom_outlined,
+                                          color: Color(0xFF94A3B8),
+                                          size: 30,
+                                        ),
+                                      )
+                                    : const Icon(Icons.checkroom_outlined, color: Color(0xFF94A3B8), size: 30),
                               ),
-                              child: const Icon(Icons.checkroom_outlined, color: Color(0xFF94A3B8), size: 30),
                             ),
                             const SizedBox(width: 14),
                             Expanded(

@@ -5,12 +5,15 @@ import { Subscription } from 'rxjs';
 import { TenantAdminApiService } from '../../core/services/tenant-admin-api.service';
 import { TenantAuthService } from '../../core/services/tenant-auth.service';
 import { TenantRealtimeService } from '../../core/services/tenant-realtime.service';
+import { PaginationBarComponent } from '../../shared/components/pagination-bar.component';
+import { PivexaModalService } from '../../shared/components/pivexa-modal.service';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
+import { resolveProductThumb } from '../../shared/utils/media.util';
 
 @Component({
   selector: 'pvx-ta-online-store',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, RouterLink, StatusPillComponent],
+  imports: [CurrencyPipe, DatePipe, RouterLink, StatusPillComponent, PaginationBarComponent],
   template: `
     <section class="hero">
       <div>
@@ -147,7 +150,16 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
                   <strong>{{ o.customer?.fullName || 'Online Shopper' }}</strong>
                   @if (o.customer?.email) { <div class="sub">{{ o.customer.email }}</div> }
                 </td>
-                <td>{{ o._count?.items || 1 }}</td>
+                <td>
+                  <div class="item-thumbs">
+                    @for (it of (o.items || []).slice(0, 3); track it.id) {
+                      @if (thumb(it.product); as src) {
+                        <img [src]="src" [alt]="it.productNameSnapshot" class="mini-thumb" />
+                      }
+                    }
+                    <span>{{ o._count?.items || o.items?.length || 1 }}</span>
+                  </div>
+                </td>
                 <td><strong>{{ o.totalAmount | currency: o.currency : 'symbol' : '1.0-2' }}</strong></td>
                 <td>
                   <pvx-ta-status-pill
@@ -172,6 +184,15 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
             }
           </tbody>
         </table>
+        <pvx-ta-pagination
+          label="online orders"
+          [page]="page()"
+          [limit]="limit()"
+          [total]="totalOrders()"
+          [totalPages]="totalPages()"
+          (pageChange)="onPageChange($event)"
+          (limitChange)="onLimitChange($event)"
+        />
       }
     </section>
   `,
@@ -235,6 +256,8 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
 
       .ord-code { background: #eef2ff; color: #4338ca; padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 12px; }
       .sub { font-size: 12px; color: #64748b; }
+      .item-thumbs { display: flex; align-items: center; gap: 5px; }
+      .mini-thumb { width: 30px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; }
       .row-btns { display: flex; gap: 6px; flex-wrap: wrap; }
       .act-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
       .act-btn.primary { background: #4f46e5; color: #fff; border-color: #4f46e5; }
@@ -251,10 +274,15 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
 export class OnlineStorePageComponent implements OnInit, OnDestroy {
   private readonly api = inject(TenantAdminApiService);
   private readonly auth = inject(TenantAuthService);
+  private readonly modal = inject(PivexaModalService);
   readonly realtime = inject(TenantRealtimeService);
   private sub?: Subscription;
 
   readonly orders = signal<any[]>([]);
+  readonly page = signal(1);
+  readonly limit = signal(15);
+  readonly totalOrders = signal(0);
+  readonly totalPages = signal(1);
   readonly currency = signal('INR');
   readonly statusFilter = signal<'ALL' | 'OPEN' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'>('ALL');
   readonly invoice = signal<any | null>(null);
@@ -280,6 +308,10 @@ export class OnlineStorePageComponent implements OnInit, OnDestroy {
     if (f === 'CANCELLED') return this.orders().filter((o) => o.orderStatus === 'CANCELLED');
     return this.orders();
   });
+
+  thumb(p: any): string | null {
+    return resolveProductThumb(p);
+  }
 
   storeName(): string {
     return this.auth.user()?.memberships?.[0]?.businessName || 'Online Store';
@@ -316,14 +348,27 @@ export class OnlineStorePageComponent implements OnInit, OnDestroy {
   }
 
   load(): void {
-    this.api.listOrders().subscribe({
+    this.api.listOrders({ channel: 'ONLINE', page: this.page(), limit: this.limit() }).subscribe({
       next: (r) => {
-        const onlineOnly = (r.items || []).filter((o: any) => !String(o.orderNumber || '').startsWith('POS-'));
+        const onlineOnly = r.items || [];
         this.orders.set(onlineOnly);
+        this.totalOrders.set(r.total);
+        this.totalPages.set(r.totalPages);
         if (onlineOnly[0]?.currency) this.currency.set(onlineOnly[0].currency);
       },
       error: (err) => this.error.set(err?.error?.error?.message || 'Unable to load online orders.'),
     });
+  }
+
+  onPageChange(p: number): void {
+    this.page.set(p);
+    this.load();
+  }
+
+  onLimitChange(l: number): void {
+    this.limit.set(l);
+    this.page.set(1);
+    this.load();
   }
 
   openInvoice(orderId: string): void {
@@ -340,11 +385,33 @@ export class OnlineStorePageComponent implements OnInit, OnDestroy {
     if (typeof window !== 'undefined') window.print();
   }
 
-  ship(orderId: string): void {
-    const carrier = window.prompt('Courier / Carrier Name:', 'Delhivery');
-    const tracking = window.prompt('Tracking Number:');
-    if (!carrier || !tracking) return;
-    this.api.shipOrder(orderId, carrier, tracking).subscribe({
+  async ship(orderId: string): Promise<void> {
+    const res = await this.modal.open({
+      eyebrow: 'ONLINE DISPATCH',
+      title: 'Dispatch Online Shipment',
+      subtitle: 'Enter courier carrier and tracking number to ship this online order.',
+      tone: 'info',
+      confirmText: 'Mark as Shipped',
+      fields: [
+        {
+          key: 'carrier',
+          label: 'Courier / Carrier Name',
+          type: 'text',
+          required: true,
+          defaultValue: 'Delhivery',
+          placeholder: 'e.g. Delhivery, BlueDart, DTDC',
+        },
+        {
+          key: 'tracking',
+          label: 'Tracking Number / AWB',
+          type: 'text',
+          required: true,
+          placeholder: 'Enter courier tracking ID',
+        },
+      ],
+    });
+    if (!res) return;
+    this.api.shipOrder(orderId, res['carrier'], res['tracking']).subscribe({
       next: () => {
         this.feedback.set('Online order marked SHIPPED.');
         this.load();

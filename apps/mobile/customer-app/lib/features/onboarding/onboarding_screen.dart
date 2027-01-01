@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/app_config.dart';
 import '../../shared/theme/pivexa_theme.dart';
 
 class OnboardingScreen extends StatelessWidget {
@@ -19,12 +20,12 @@ class OnboardingScreen extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'PIVEXA',
-                    style: TextStyle(
-                      fontSize: 16,
+                  Text(
+                    AppConfig.appName.toUpperCase(),
+                    style: const TextStyle(
+                      fontSize: 15,
                       fontWeight: FontWeight.w900,
-                      letterSpacing: 3.0,
+                      letterSpacing: 2.2,
                       color: PivexaTheme.ink,
                     ),
                   ),

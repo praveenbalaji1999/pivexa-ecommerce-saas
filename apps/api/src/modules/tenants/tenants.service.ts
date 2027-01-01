@@ -17,6 +17,7 @@ import {
   TenantStatus,
   VerificationTokenType,
 } from '@prisma/client';
+import { INDUSTRY_STARTER_CATEGORIES } from '@pivexa/api-contracts';
 import { PrismaService } from '../../database/prisma.service';
 import { buildPaginatedResult } from '../../common/dto/pagination.dto';
 import {
@@ -207,6 +208,25 @@ export class TenantsService {
           verifiedAt: new Date(),
         },
       });
+
+      // Seed relevant starter store categories based on the selected business industry
+      const starterCategories = INDUSTRY_STARTER_CATEGORIES[dto.businessCategory.trim()] || [
+        'Featured',
+        'New Arrivals',
+        'Best Sellers',
+      ];
+      for (let i = 0; i < starterCategories.length; i++) {
+        const catName = starterCategories[i];
+        await tx.category.create({
+          data: {
+            tenantId: tenant.id,
+            name: catName,
+            slug: slugify(catName) || `category-${i + 1}`,
+            isActive: true,
+            sortOrder: i + 1,
+          },
+        });
+      }
 
       // Create default tenant roles and bind permissions
       const tenantPerms = await tx.permission.findMany({ where: { scope: RoleScope.TENANT } });

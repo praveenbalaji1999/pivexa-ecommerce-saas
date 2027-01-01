@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/state/app_providers.dart';
 import '../../shared/theme/pivexa_theme.dart';
 
@@ -109,20 +110,30 @@ class _ProductDetailScreenState extends ConsumerState<ProductDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Container(
-                        height: 310,
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(24),
-                          gradient: const LinearGradient(
-                            colors: [Color(0xFFF5F3EF), Color(0xFFE7E5E4)],
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: Container(
+                          height: 310,
+                          width: double.infinity,
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFF5F3EF), Color(0xFFE7E5E4)],
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                            ),
+                            border: Border.all(color: PivexaTheme.border),
                           ),
-                          border: Border.all(color: PivexaTheme.border),
-                        ),
-                        child: const Center(
-                          child: Icon(Icons.checkroom_outlined, size: 78, color: Color(0xFF94A3B8)),
+                          child: AppConfig.resolveProductImage(p) != null
+                              ? Image.network(
+                                  AppConfig.resolveProductImage(p)!,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Center(
+                                    child: Icon(Icons.checkroom_outlined, size: 78, color: Color(0xFF94A3B8)),
+                                  ),
+                                )
+                              : const Center(
+                                  child: Icon(Icons.checkroom_outlined, size: 78, color: Color(0xFF94A3B8)),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 18),

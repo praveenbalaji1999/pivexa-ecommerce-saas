@@ -7,13 +7,20 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
 import { TenantAuthService } from '../../core/services/tenant-auth.service';
 import { PosOfflineQueueService, QueuedOfflinePosBill } from '../../core/services/pos-offline-queue.service';
 import { TenantRealtimeService } from '../../core/services/tenant-realtime.service';
+import { PaginationBarComponent } from '../../shared/components/pagination-bar.component';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
+import { colourHex, resolveProductThumb } from '../../shared/utils/media.util';
 
 interface BillLine {
   productId: string;
   variantId?: string;
   name: string;
   sku: string;
+  colour?: string;
+  size?: string;
+  thumbUrl?: string | null;
+  catalogPrice: number;
+  purchasePrice: number;
   unitPrice: number;
   taxRate: number;
   quantity: number;
@@ -23,7 +30,7 @@ interface BillLine {
 @Component({
   selector: 'pvx-ta-pos-billing',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, FormsModule, MatProgressSpinnerModule, StatusPillComponent],
+  imports: [CurrencyPipe, DatePipe, FormsModule, MatProgressSpinnerModule, StatusPillComponent, PaginationBarComponent],
   template: `
     <div class="pos-head no-print">
       <div>
@@ -170,6 +177,7 @@ interface BillLine {
             type="search"
             class="search-input"
             [(ngModel)]="searchTerm"
+            (ngModelChange)="onCatalogSearchInput()"
             (keyup.enter)="quickAddBySku()"
             placeholder="Search product or scan SKU / barcode & press Enter..."
           />
@@ -184,31 +192,41 @@ interface BillLine {
           <div class="prod-grid">
             @for (p of filteredProducts(); track p.id) {
               <article class="prod-card" [class.oos]="remainingStockFor(p.id) <= 0">
-                <div class="prod-top">
-                  <span class="sku-tag">{{ p.sku }}</span>
-                  <span class="stock-chip" [class.low]="remainingStockFor(p.id) <= 5" [class.out]="remainingStockFor(p.id) <= 0">
-                    @if (stockFor(p.id) <= 0) {
-                      Out of stock
-                    } @else if (inBillQty(p.id) > 0) {
-                      {{ remainingStockFor(p.id) }} left ({{ inBillQty(p.id) }} in bill)
-                    } @else {
-                      {{ remainingStockFor(p.id) }} left
-                    }
-                  </span>
-                </div>
-                <h3>{{ p.name }}</h3>
-                <div class="price-line">
-                  <strong>{{ (p.discountPrice ?? p.sellingPrice) | currency: currency() : 'symbol' : '1.0-0' }}</strong>
-                  @if (p.discountPrice && p.discountPrice < p.sellingPrice) {
-                    <span class="mrp">{{ p.sellingPrice | currency: currency() : 'symbol' : '1.0-0' }}</span>
+                <div class="prod-media-row">
+                  @if (thumb(p); as src) {
+                    <img [src]="src" [alt]="p.name" class="pos-thumb" />
+                  } @else {
+                    <span class="pos-thumb-ph">{{ (p.name || 'P').slice(0, 1).toUpperCase() }}</span>
                   }
+                  <div class="prod-head-meta">
+                    <div class="prod-top">
+                      <span class="sku-tag">{{ p.sku }}</span>
+                      <span class="stock-chip" [class.low]="remainingStockFor(p.id) <= 5" [class.out]="remainingStockFor(p.id) <= 0">
+                        @if (stockFor(p.id) <= 0) {
+                          Out of stock
+                        } @else if (inBillQty(p.id) > 0) {
+                          {{ remainingStockFor(p.id) }} left ({{ inBillQty(p.id) }} in bill)
+                        } @else {
+                          {{ remainingStockFor(p.id) }} left
+                        }
+                      </span>
+                    </div>
+                    <h3>{{ p.name }}</h3>
+                    <div class="price-line">
+                      <strong>{{ (p.discountPrice ?? p.sellingPrice) | currency: currency() : 'symbol' : '1.0-0' }}</strong>
+                      @if (p.discountPrice && p.discountPrice < p.sellingPrice) {
+                        <span class="mrp">{{ p.sellingPrice | currency: currency() : 'symbol' : '1.0-0' }}</span>
+                      }
+                    </div>
+                  </div>
                 </div>
 
                 @if (p.variants && p.variants.length > 0) {
                   <div class="variant-row">
                     @for (v of p.variants; track v.id) {
                       <button type="button" class="var-btn" [disabled]="remainingStockFor(p.id, v.id) <= 0" (click)="addToBill(p, v)">
-                        + {{ v.size || v.colour || v.sku }} ({{ remainingStockFor(p.id, v.id) }})
+                        @if (v.colour) { <span class="swatch-dot" [style.background]="swatch(v.colour)"></span> }
+                        {{ v.colour ? v.colour + ' ' : '' }}{{ v.size || v.sku }} ({{ remainingStockFor(p.id, v.id) }})
                       </button>
                     }
                   </div>
@@ -228,6 +246,16 @@ interface BillLine {
               </article>
             }
           </div>
+          <pvx-ta-pagination
+            label="products"
+            [pageSizes]="[12, 24, 48]"
+            [page]="prodPage()"
+            [limit]="prodLimit()"
+            [total]="prodTotal()"
+            [totalPages]="prodTotalPages()"
+            (pageChange)="onProdPageChange($event)"
+            (limitChange)="onProdLimitChange($event)"
+          />
         }
       </section>
 
@@ -254,9 +282,25 @@ interface BillLine {
           <div class="bill-items">
             @for (line of billLines(); track line.productId + (line.variantId || '')) {
               <div class="bill-line">
+                @if (line.thumbUrl) {
+                  <img [src]="line.thumbUrl" [alt]="line.name" class="bill-thumb" />
+                }
                 <div class="line-info">
                   <strong>{{ line.name }}</strong>
-                  <span>{{ line.sku }} · {{ line.unitPrice | currency: currency() : 'symbol' : '1.0-0' }}</span>
+                  <div class="neg-price-row">
+                    <span>
+                      @if (line.colour) { <span class="swatch-dot" [style.background]="swatch(line.colour)"></span> }
+                      Cost {{ line.purchasePrice | currency: currency() : 'symbol' : '1.0-0' }} · Sold ₹
+                    </span>
+                    <input
+                      type="number"
+                      min="0"
+                      class="price-edit"
+                      [value]="line.unitPrice"
+                      (input)="updateLinePrice(line, $event)"
+                      title="Edit negotiated price for this customer (e.g. 680 or 650)"
+                    />
+                  </div>
                 </div>
                 <div class="qty-ctrl">
                   <button type="button" (click)="updateQty(line, -1)">−</button>
@@ -271,7 +315,13 @@ interface BillLine {
 
         <div class="discount-row">
           <label>Counter Discount ({{ currency() }})</label>
-          <input type="number" min="0" [(ngModel)]="discountAmount" placeholder="0" />
+          <input
+            type="number"
+            min="0"
+            [ngModel]="discountAmount()"
+            (ngModelChange)="onDiscountChange($event)"
+            placeholder="0"
+          />
         </div>
 
         <div>
@@ -288,12 +338,28 @@ interface BillLine {
 
         <div class="summary-box">
           <div><span>Subtotal</span><span>{{ subtotal() | currency: currency() : 'symbol' : '1.0-2' }}</span></div>
-          @if (discountAmount > 0) {
-            <div class="disc"><span>Discount</span><span>-{{ appliedDiscount() | currency: currency() : 'symbol' : '1.0-2' }}</span></div>
+          @if (appliedDiscount() > 0) {
+            <div class="disc"><span>Extra Discount</span><span>-{{ appliedDiscount() | currency: currency() : 'symbol' : '1.0-2' }}</span></div>
           }
           <div><span>Est. Tax (GST)</span><span>{{ estimatedTax() | currency: currency() : 'symbol' : '1.0-2' }}</span></div>
           <div class="grand-row"><span>Grand Total</span><strong>{{ grandTotal() | currency: currency() : 'symbol' : '1.0-2' }}</strong></div>
         </div>
+
+        @if (billLines().length > 0) {
+          <div class="profit-meter" [class.loss]="billProfit() < 0">
+            <span>
+              <strong>Cashier Only:</strong>
+              Wholesale Cost {{ billWholesaleCost() | currency: currency() : 'symbol' : '1.0-0' }}
+            </span>
+            <strong>
+              @if (billProfit() < 0) {
+                ⚠ Loss {{ billProfit() | currency: currency() : 'symbol' : '1.0-0' }}
+              } @else {
+                Profit +{{ billProfit() | currency: currency() : 'symbol' : '1.0-0' }} ({{ billMarginPct() }}%)
+              }
+            </strong>
+          </div>
+        }
 
         @if (error()) { <div class="err-box">{{ error() }}</div> }
 
@@ -317,14 +383,14 @@ interface BillLine {
           <span class="muted">Zero-polling real-time push stream: online orders and stock changes arrive in &lt;50ms.</span>
         </div>
         <div class="filter-tabs">
-          <button type="button" [class.active]="channelFilter() === 'ALL'" (click)="channelFilter.set('ALL')">
-            All ({{ allOrders().length }})
+          <button type="button" [class.active]="channelFilter() === 'ALL'" (click)="setChannelFilter('ALL')">
+            All
           </button>
-          <button type="button" [class.active]="channelFilter() === 'ONLINE'" (click)="channelFilter.set('ONLINE')">
-            Online ({{ onlineCount() }})
+          <button type="button" [class.active]="channelFilter() === 'ONLINE'" (click)="setChannelFilter('ONLINE')">
+            Online
           </button>
-          <button type="button" [class.active]="channelFilter() === 'POS'" (click)="channelFilter.set('POS')">
-            Counter POS ({{ posCount() }})
+          <button type="button" [class.active]="channelFilter() === 'POS'" (click)="setChannelFilter('POS')">
+            Counter POS
           </button>
           <button type="button" class="sync-now-btn" (click)="syncOrders(true)">Sync Now</button>
         </div>
@@ -355,14 +421,23 @@ interface BillLine {
                 </td>
                 <td>
                   <span class="ch-badge" [class.ch-pos]="isPos(o)" [class.ch-online]="!isPos(o)">
-                    {{ isPos(o) ? 'IN-STORE POS' : 'ONLINE WEB' }}
+                    {{ isPos(o) ? '🏪 Store' : '🌐 Online' }}
                   </span>
                 </td>
                 <td>
                   <strong>{{ o.customer?.fullName || 'Walk-in Customer' }}</strong>
                   @if (o.customer?.phone) { <div class="sub-sm">{{ o.customer.phone }}</div> }
                 </td>
-                <td>{{ o._count?.items || 1 }}</td>
+                <td>
+                  <div class="order-items-preview">
+                    @for (it of (o.items || []).slice(0, 2); track it.id) {
+                      @if (thumb(it.product); as src) {
+                        <img [src]="src" [alt]="it.productNameSnapshot" class="mini-thumb" />
+                      }
+                    }
+                    <span>{{ o._count?.items || o.items?.length || 1 }} item(s)</span>
+                  </div>
+                </td>
                 <td><strong>{{ o.totalAmount | currency: o.currency : 'symbol' : '1.0-2' }}</strong></td>
                 <td><pvx-ta-status-pill [label]="o.orderStatus" [variant]="o.orderStatus === 'DELIVERED' ? 'ok' : 'warn'" /></td>
                 <td><pvx-ta-status-pill [label]="o.paymentStatus" [variant]="o.paymentStatus === 'PAID' ? 'ok' : 'neutral'" /></td>
@@ -374,6 +449,16 @@ interface BillLine {
             }
           </tbody>
         </table>
+        <pvx-ta-pagination
+          label="bills & orders"
+          [pageSizes]="[10, 20, 50]"
+          [page]="ordersPage()"
+          [limit]="ordersLimit()"
+          [total]="ordersTotal()"
+          [totalPages]="ordersTotalPages()"
+          (pageChange)="onOrdersPageChange($event)"
+          (limitChange)="onOrdersLimitChange($event)"
+        />
       }
     </section>
   `,
@@ -428,7 +513,19 @@ interface BillLine {
       .add-btn:hover:not(:disabled) { background: #059669; }
       .add-btn:disabled { background: #cbd5e1; cursor: not-allowed; }
       .variant-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; }
-      .var-btn { border: 1px solid #0f172a; background: #fff; color: #0f172a; border-radius: 8px; padding: 5px 9px; font-size: 11.5px; font-weight: 700; cursor: pointer; }
+      .var-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid #0f172a; background: #fff; color: #0f172a; border-radius: 8px; padding: 4px 8px; font-size: 11px; font-weight: 700; cursor: pointer; }
+      .prod-media-row { display: flex; gap: 10px; align-items: flex-start; }
+      .pos-thumb { width: 52px; height: 64px; object-fit: cover; border-radius: 10px; border: 1px solid #e2e8f0; flex-shrink: 0; }
+      .pos-thumb-ph { width: 52px; height: 64px; border-radius: 10px; background: #f1f5f9; color: #64748b; font-weight: 800; display: grid; place-items: center; flex-shrink: 0; }
+      .prod-head-meta { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+      .bill-thumb { width: 34px; height: 42px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; flex-shrink: 0; }
+      .mini-thumb { width: 28px; height: 34px; object-fit: cover; border-radius: 5px; border: 1px solid #e2e8f0; }
+      .order-items-preview { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+      .swatch-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.25); display: inline-block; flex-shrink: 0; }
+      .neg-price-row { display: flex; align-items: center; gap: 5px; font-size: 11px; color: #64748b; margin-top: 2px; }
+      .price-edit { width: 68px; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px 6px; font-size: 12px; font-weight: 700; color: #0f172a; }
+      .profit-meter { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 12px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-size: 12px; }
+      .profit-meter.loss { background: #fef2f2; border-color: #fecaca; color: #991b1b; }
       .bill-pane { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 13px; }
       .bill-head { display: flex; justify-content: space-between; align-items: center; }
       .bill-head h2 { margin: 0; font-size: 18px; font-weight: 800; }
@@ -511,22 +608,31 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
   readonly syncNotice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly products = signal<any[]>([]);
+  readonly prodPage = signal(1);
+  readonly prodLimit = signal(12);
+  readonly prodTotal = signal(0);
+  readonly prodTotalPages = signal(1);
   readonly inventory = signal<any[]>([]);
   readonly allOrders = signal<any[]>([]);
+  readonly ordersPage = signal(1);
+  readonly ordersLimit = signal(10);
+  readonly ordersTotal = signal(0);
+  readonly ordersTotalPages = signal(1);
   readonly channelFilter = signal<'ALL' | 'ONLINE' | 'POS'>('ALL');
   readonly storeName = signal('PIVEXA Store');
   readonly storePhone = signal('');
   readonly currency = signal('INR');
+  readonly taxEnabled = signal(true);
   readonly defaultTaxRate = signal(0);
   readonly billLines = signal<BillLine[]>([]);
   readonly receipt = signal<any | null>(null);
+  readonly discountAmount = signal(0);
 
   searchTerm = '';
   customerName = '';
   customerPhone = '';
   paymentMethod: 'CASH' | 'UPI' | 'CARD' = 'CASH';
   paymentReference = '';
-  discountAmount = 0;
 
   readonly onlineCount = computed(() => this.allOrders().filter((o) => !this.isPos(o)).length);
   readonly posCount = computed(() => this.allOrders().filter((o) => this.isPos(o)).length);
@@ -550,17 +656,41 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
   });
 
   readonly subtotal = computed(() =>
-    this.billLines().reduce((sum, l) => sum + l.unitPrice * l.quantity, 0),
+    Number(this.billLines().reduce((sum, l) => sum + l.unitPrice * l.quantity, 0).toFixed(2)),
   );
   readonly appliedDiscount = computed(() =>
-    Math.min(this.subtotal(), Math.max(0, Number(this.discountAmount) || 0)),
+    Number(Math.min(this.subtotal(), Math.max(0, Number(this.discountAmount()) || 0)).toFixed(2)),
   );
-  readonly estimatedTax = computed(() =>
-    this.billLines().reduce((sum, l) => sum + (l.unitPrice * l.quantity * l.taxRate) / 100, 0),
-  );
+  readonly estimatedTax = computed(() => {
+    if (!this.taxEnabled()) return 0;
+    const sub = this.subtotal();
+    if (sub <= 0) return 0;
+    const discRatio = this.appliedDiscount() / sub;
+    const rawTax = this.billLines().reduce((sum, l) => {
+      const lineSub = l.unitPrice * l.quantity;
+      const taxableLine = Math.max(0, lineSub * (1 - discRatio));
+      return sum + Number(((taxableLine * l.taxRate) / 100).toFixed(2));
+    }, 0);
+    return Number(rawTax.toFixed(2));
+  });
   readonly grandTotal = computed(() =>
-    Math.max(0, this.subtotal() - this.appliedDiscount() + this.estimatedTax()),
+    Number(Math.max(0, this.subtotal() - this.appliedDiscount() + this.estimatedTax()).toFixed(2)),
   );
+  readonly billWholesaleCost = computed(() =>
+    Number(this.billLines().reduce((sum, l) => sum + l.purchasePrice * l.quantity, 0).toFixed(2)),
+  );
+  readonly billProfit = computed(() =>
+    Number((Math.max(0, this.subtotal() - this.appliedDiscount()) - this.billWholesaleCost()).toFixed(2)),
+  );
+  readonly billMarginPct = computed(() => {
+    const net = Math.max(0, this.subtotal() - this.appliedDiscount());
+    return net > 0 ? Math.round((this.billProfit() / net) * 100) : 0;
+  });
+
+  onDiscountChange(val: number | string | null): void {
+    const parsed = Number(val);
+    this.discountAmount.set(Number.isFinite(parsed) && parsed > 0 ? parsed : 0);
+  }
 
   ngOnInit(): void {
     const tenantId = this.auth.user()?.activeTenantId || this.auth.user()?.memberships?.[0]?.tenantId || 'default';
@@ -612,6 +742,13 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
     this.realtime.disconnect();
   }
 
+  thumb(p: any): string | null {
+    return resolveProductThumb(p);
+  }
+  swatch(c?: string): string {
+    return colourHex(c);
+  }
+
   isPos(order: any): boolean {
     return String(order?.orderNumber || '').startsWith('POS-');
   }
@@ -627,6 +764,56 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
     }
   }
 
+  loadProductsPage(): void {
+    if (!this.offlineQueue.isOnline()) {
+      this.loading.set(false);
+      return;
+    }
+    this.api.listProducts(this.searchTerm.trim(), this.prodPage(), this.prodLimit()).subscribe({
+      next: (r) => {
+        this.products.set(r.items || []);
+        this.prodTotal.set(r.total);
+        this.prodTotalPages.set(r.totalPages);
+        this.loading.set(false);
+        this.persistLocalSnapshot();
+      },
+      error: () => this.loading.set(false),
+    });
+  }
+
+  onCatalogSearchInput(): void {
+    this.prodPage.set(1);
+    this.loadProductsPage();
+  }
+
+  onProdPageChange(p: number): void {
+    this.prodPage.set(p);
+    this.loadProductsPage();
+  }
+
+  onProdLimitChange(l: number): void {
+    this.prodLimit.set(l);
+    this.prodPage.set(1);
+    this.loadProductsPage();
+  }
+
+  setChannelFilter(ch: 'ALL' | 'ONLINE' | 'POS'): void {
+    this.channelFilter.set(ch);
+    this.ordersPage.set(1);
+    this.syncOrders(false);
+  }
+
+  onOrdersPageChange(p: number): void {
+    this.ordersPage.set(p);
+    this.syncOrders(false);
+  }
+
+  onOrdersLimitChange(l: number): void {
+    this.ordersLimit.set(l);
+    this.ordersPage.set(1);
+    this.syncOrders(false);
+  }
+
   loadData(): void {
     this.loading.set(true);
     this.api.getStoreSettings().subscribe({
@@ -634,18 +821,12 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
         if (s?.storeName) this.storeName.set(s.storeName);
         if (s?.supportPhone) this.storePhone.set(s.supportPhone);
         if (s?.currency) this.currency.set(s.currency);
+        if (s?.taxEnabled != null) this.taxEnabled.set(Boolean(s.taxEnabled));
         if (s?.defaultTaxRate != null) this.defaultTaxRate.set(Number(s.defaultTaxRate));
       },
       error: () => {},
     });
-    this.api.listProducts().subscribe({
-      next: (r) => {
-        this.products.set(r.items || []);
-        this.loading.set(false);
-        this.persistLocalSnapshot();
-      },
-      error: () => this.loading.set(false),
-    });
+    this.loadProductsPage();
     this.api.listInventory().subscribe({
       next: (inv) => {
         this.inventory.set(inv || []);
@@ -670,9 +851,18 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
   }
 
   syncOrders(manual: boolean): void {
-    this.api.listOrders().subscribe({
-      next: (r) => {
-        const items = r.items || [];
+    const ch = this.channelFilter();
+    this.api
+      .listOrders({
+        channel: ch === 'ONLINE' ? 'ONLINE' : ch === 'POS' ? 'OFFLINE' : undefined,
+        page: this.ordersPage(),
+        limit: this.ordersLimit(),
+      })
+      .subscribe({
+        next: (r) => {
+          const items = r.items || [];
+          this.ordersTotal.set(r.total);
+          this.ordersTotalPages.set(r.totalPages);
         if (this.initializedOrders) {
           const freshOnline = items.filter((o: any) => !this.knownOrderIds.has(o.id) && !this.isPos(o));
           if (freshOnline.length > 0) {
@@ -768,20 +958,42 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
       lines[idx] = { ...lines[idx], quantity: lines[idx].quantity + 1 };
     } else {
       const label = variant
-        ? `${product.name} (${[variant.size, variant.colour].filter(Boolean).join(' / ') || variant.sku})`
+        ? `${product.name} (${[variant.colour, variant.size].filter(Boolean).join(' / ') || variant.sku})`
         : product.name;
+      const catalogPrice = Number(variant?.discountPrice ?? variant?.sellingPrice ?? product.discountPrice ?? product.sellingPrice);
+      const purchasePrice =
+        Number(variant?.purchasePrice || 0) > 0
+          ? Number(variant.purchasePrice)
+          : Number(product.purchasePrice || 0);
       lines.push({
         productId: product.id,
         variantId: variant?.id,
         name: label,
         sku: variant?.sku || product.sku,
-        unitPrice: Number(variant?.sellingPrice ?? product.discountPrice ?? product.sellingPrice),
+        colour: variant?.colour || undefined,
+        size: variant?.size || undefined,
+        thumbUrl: resolveProductThumb(product),
+        catalogPrice,
+        purchasePrice,
+        unitPrice: catalogPrice,
         taxRate: Number(product.taxRate ?? this.defaultTaxRate()),
         quantity: 1,
         maxStock,
       });
     }
     this.billLines.set(lines);
+  }
+
+  updateLinePrice(line: BillLine, event: Event): void {
+    const val = Number((event.target as HTMLInputElement).value);
+    if (!Number.isFinite(val) || val < 0) return;
+    this.billLines.set(
+      this.billLines().map((l) =>
+        l.productId === line.productId && (l.variantId || null) === (line.variantId || null)
+          ? { ...l, unitPrice: val }
+          : l,
+      ),
+    );
   }
 
   updateQty(line: BillLine, delta: number): void {
@@ -809,7 +1021,7 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
 
   clearBill(): void {
     this.billLines.set([]);
-    this.discountAmount = 0;
+    this.discountAmount.set(0);
     this.paymentReference = '';
     this.error.set(null);
   }
@@ -831,6 +1043,7 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
           productId: l.productId,
           ...(l.variantId ? { variantId: l.variantId } : {}),
           quantity: l.quantity,
+          unitPriceOverride: l.unitPrice,
         })),
         customerName: this.customerName.trim() || undefined,
         customerPhone: this.customerPhone.trim() || undefined,
@@ -885,7 +1098,7 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
     this.billLines.set([]);
     this.customerName = '';
     this.customerPhone = '';
-    this.discountAmount = 0;
+    this.discountAmount.set(0);
     this.paymentReference = '';
   }
 

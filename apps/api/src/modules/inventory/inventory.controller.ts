@@ -25,6 +25,21 @@ export class InventoryController {
     return this.inventoryService.listBalances(tenant.tenantId, false);
   }
 
+  @Get('paginated')
+  @RequirePermissions('tenant:inventory:read')
+  @ApiOperation({ summary: 'List paginated & searchable stock balances for tenant' })
+  listPaginated(
+    @CurrentTenant() tenant: TenantContext,
+    @Query() query: PaginationQueryDto,
+    @Query('lowStockOnly') lowStockOnly?: string,
+  ) {
+    return this.inventoryService.listBalancesPaginated(
+      tenant.tenantId,
+      query,
+      lowStockOnly === 'true',
+    );
+  }
+
   @Get('low-stock')
   @RequirePermissions('tenant:inventory:read')
   @ApiOperation({ summary: 'List products/variants at or below low-stock threshold' })

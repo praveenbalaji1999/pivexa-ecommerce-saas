@@ -1,5 +1,16 @@
-import { Body, Controller, Delete, Get, Param, Post, Query } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Query,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   CurrentActor,
   RequirePermissions,
@@ -33,6 +44,20 @@ export class FileStorageController {
     @Body() dto: RegisterBase64FileDto,
   ) {
     return this.fileStorageService.uploadValidatedFile(tenant.tenantId, actor.id, dto);
+  }
+
+  @Post('upload-media')
+  @RequirePermissions('tenant:settings:manage')
+  @ApiConsumes('multipart/form-data')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 50 * 1024 * 1024 } }))
+  @ApiOperation({ summary: 'Upload tenant-scoped banner video (MP4/WebM up to 50MB) or banner image' })
+  uploadMedia(
+    @CurrentTenant() tenant: TenantContext,
+    @CurrentActor() actor: AuthenticatedActor,
+    @UploadedFile() file: { originalname: string; mimetype: string; buffer: Buffer; size: number },
+    @Query('purpose') purpose?: string,
+  ) {
+    return this.fileStorageService.uploadMultipartMedia(tenant.tenantId, actor.id, file, purpose || 'store_banner');
   }
 
   @Delete(':id')

@@ -2,12 +2,19 @@ import { CurrencyPipe } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { ActivatedRoute } from '@angular/router';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TenantAdminApiService } from '../../core/services/tenant-admin-api.service';
+import { PivexaModalService } from '../../shared/components/pivexa-modal.service';
+import {
+  preOpenPrintWindow,
+  printHtmlDirectly,
+  renderIntoPrintWindow,
+} from '../../shared/utils/print.util';
 
 @Component({
   selector: 'pvx-ta-growth-studio',
@@ -34,7 +41,7 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
       <div class="panel-head">
         <div>
           <h2>Product QR Label Generator &amp; Print Studio</h2>
-          <p class="sub">Generate real ISO-standard scannable QR codes for thermal stickers, boutique hang-tags, or A4 sticker sheets.</p>
+          <p class="sub">Generate real ISO-standard scannable QR codes for thermal stickers, boutique hang-tags, or multi-product A4 sticker sheets.</p>
         </div>
       </div>
 
@@ -143,23 +150,51 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
             <p class="hint">{{ lbl.labelMeta?.printerType }} · {{ lbl.labelMeta?.copies }} {{ lbl.labelMeta?.copies === 1 ? 'label' : 'labels' }}</p>
             <p class="scan-link"><strong>Scan URL:</strong> <a [href]="lbl.scanUrl" target="_blank" rel="noopener">{{ lbl.scanUrl }}</a></p>
             <div class="preview-actions">
-              <button mat-flat-button color="primary" (click)="openPrintableWindow(lbl)">Open Printable Sheet / Print</button>
-              <button mat-stroked-button (click)="downloadQrSvg(lbl)">Download QR (.svg)</button>
+              <button mat-flat-button color="primary" (click)="directPrintHtml(lbl.printableHtml)">Print Now (Direct)</button>
+              <button mat-stroked-button color="primary" (click)="openPrintableWindow(lbl)">Open Print Studio</button>
+              <button mat-stroked-button (click)="downloadQrPng(lbl)">Download PNG</button>
+              <button mat-stroked-button (click)="downloadQrSvg(lbl)">Download SVG</button>
               <a mat-stroked-button [href]="lbl.scanUrl" target="_blank" rel="noopener">Test Customer Scan View</a>
-              <button mat-button (click)="previewLabel.set(null)">Close Preview</button>
+              <button mat-button (click)="previewLabel.set(null)">Close</button>
             </div>
           </div>
         </div>
       }
 
       @if (qrCodes().length > 0) {
+        <div class="batch-bar">
+          <label class="select-all">
+            <input type="checkbox" [checked]="allSelected()" (change)="toggleSelectAll($event)" />
+            <span>Select All ({{ selectedCount() }} selected)</span>
+          </label>
+          <div class="batch-actions">
+            <button
+              mat-flat-button
+              color="primary"
+              [disabled]="selectedCount() === 0"
+              (click)="printBatch(false)"
+            >
+              Print Selected Batch ({{ selectedTotalCopies() }} labels)
+            </button>
+            <button
+              mat-stroked-button
+              color="primary"
+              [disabled]="selectedCount() === 0"
+              (click)="printBatch(true)"
+            >
+              Open Batch Sheet Preview
+            </button>
+          </div>
+        </div>
+
         <table class="tbl">
           <thead>
             <tr>
+              <th style="width: 36px;"></th>
               <th>Product &amp; Variant</th>
               <th>SKU</th>
               <th>Price</th>
-              <th>Format</th>
+              <th>Qty</th>
               <th>Scans</th>
               <th>Actions</th>
             </tr>
@@ -167,6 +202,13 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
           <tbody>
             @for (q of qrCodes(); track q.id) {
               <tr>
+                <td>
+                  <input
+                    type="checkbox"
+                    [checked]="isSelected(q.id)"
+                    (change)="toggleRow(q.id, $event)"
+                  />
+                </td>
                 <td>
                   <strong>{{ q.product?.name }}</strong>
                   @if (q.variant) {
@@ -181,11 +223,23 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
                 <td>
                   {{ (q.variant?.discountPrice ?? q.variant?.sellingPrice ?? q.product?.discountPrice ?? q.product?.sellingPrice) | currency: 'INR' : 'symbol' : '1.0-0' }}
                 </td>
-                <td><span class="fmt-badge">{{ q.labelFormat }}</span></td>
+                <td>
+                  <input
+                    type="number"
+                    min="1"
+                    max="42"
+                    class="qty-mini"
+                    [ngModel]="rowCopies(q.id)"
+                    (ngModelChange)="setRowCopies(q.id, $event)"
+                    title="Copies for batch print"
+                  />
+                </td>
                 <td><strong>{{ q.scanCount }}</strong></td>
                 <td class="actions-cell">
-                  <button mat-stroked-button color="primary" (click)="previewQrLabel(q.id)">Preview</button>
-                  <button mat-flat-button color="primary" (click)="printLabel(q.id)">Open Printable Label</button>
+                  <button mat-stroked-button (click)="previewQrLabel(q.id)">Preview</button>
+                  <button mat-flat-button color="primary" (click)="directPrintRow(q.id)">Print Now</button>
+                  <button mat-stroked-button color="primary" (click)="openStudioRow(q.id)">Studio</button>
+                  <button mat-button color="warn" (click)="deleteQr(q)">Delete</button>
                 </td>
               </tr>
             }
@@ -243,6 +297,21 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
       .format-field { min-width: 240px; }
       .copies-field { width: 96px; }
       .hint { font-size: 13px; color: #64748b; margin: 4px 0 8px; }
+      .batch-bar {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-top: 14px;
+        padding: 10px 14px;
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+      }
+      .select-all { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+      .batch-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+      .qty-mini { width: 58px; padding: 5px 6px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; }
       .preview-panel {
         margin: 14px 0;
         padding: 16px;
@@ -290,12 +359,11 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
       .scan-link { font-size: 12.5px; word-break: break-all; margin: 8px 0 12px; }
       .scan-link a { color: #2563eb; }
       .preview-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-      .tbl { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+      .tbl { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
       .tbl th, .tbl td { text-align: left; padding: 10px 8px; border-bottom: 1px solid #e2e8f0; vertical-align: middle; }
       .variant-sub { font-size: 12px; color: #475569; margin-top: 2px; }
       .token-sub { font-size: 11px; color: #64748b; margin-top: 2px; }
-      .fmt-badge { font-size: 11px; font-weight: 600; background: #eff6ff; color: #1d4ed8; padding: 3px 8px; border-radius: 6px; }
-      .actions-cell { display: flex; gap: 8px; flex-wrap: wrap; }
+      .actions-cell { display: flex; gap: 6px; flex-wrap: wrap; }
       .draft-box { margin-top: 12px; padding: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 13px; }
     `,
   ],
@@ -303,10 +371,14 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
 export class GrowthStudioPageComponent implements OnInit {
   private readonly api = inject(TenantAdminApiService);
   private readonly sanitizer = inject(DomSanitizer);
+  private readonly modal = inject(PivexaModalService);
+  private readonly route = inject(ActivatedRoute);
 
   readonly products = signal<any[]>([]);
   readonly qrCodes = signal<any[]>([]);
   readonly previewLabel = signal<any | null>(null);
+  readonly selectedIds = signal<Set<string>>(new Set());
+  readonly batchCopies = signal<Record<string, number>>({});
   readonly aiUsage = signal<any>(null);
   readonly igDraft = signal<any>(null);
   readonly feedback = signal<string | null>(null);
@@ -319,18 +391,44 @@ export class GrowthStudioPageComponent implements OnInit {
   igProductName = '';
   igOffer = '';
 
-  selectedProductVariants(): any[] {
-    const product = this.products().find((p) => p.id === this.selectedProductId);
-    return Array.isArray(product?.variants) ? product.variants : [];
-  }
-
   readonly previewSvg = computed<SafeHtml>(() => {
     const markup = this.previewLabel()?.svgMarkup || '';
     return this.sanitizer.bypassSecurityTrustHtml(markup);
   });
 
+  readonly selectedCount = computed(() => this.selectedIds().size);
+
+  readonly allSelected = computed(() => {
+    const list = this.qrCodes();
+    return list.length > 0 && list.every((q) => this.selectedIds().has(q.id));
+  });
+
+  readonly selectedTotalCopies = computed(() => {
+    const ids = this.selectedIds();
+    const map = this.batchCopies();
+    let total = 0;
+    ids.forEach((id) => {
+      total += Math.max(1, Math.min(42, Number(map[id] || 1)));
+    });
+    return total;
+  });
+
+  selectedProductVariants(): any[] {
+    const product = this.products().find((p) => p.id === this.selectedProductId);
+    return Array.isArray(product?.variants) ? product.variants : [];
+  }
+
   ngOnInit(): void {
-    this.api.listProducts().subscribe({ next: (r) => this.products.set(r.items), error: () => {} });
+    const preselectedProductId = this.route.snapshot.queryParamMap.get('productId');
+    this.api.listProducts('', 1, 100).subscribe({
+      next: (r) => {
+        this.products.set(r.items);
+        if (preselectedProductId && r.items.some((p) => p.id === preselectedProductId)) {
+          this.selectedProductId = preselectedProductId;
+        }
+      },
+      error: () => {},
+    });
     this.loadQr();
     this.api.getAiUsage().subscribe({ next: (u) => this.aiUsage.set(u), error: () => {} });
   }
@@ -347,12 +445,42 @@ export class GrowthStudioPageComponent implements OnInit {
     this.api.listQrCodes().subscribe({ next: (list) => this.qrCodes.set(list), error: () => {} });
   }
 
+  isSelected(qrId: string): boolean {
+    return this.selectedIds().has(qrId);
+  }
+
+  toggleRow(qrId: string, ev: Event): void {
+    const checked = (ev.target as HTMLInputElement).checked;
+    const next = new Set(this.selectedIds());
+    if (checked) next.add(qrId);
+    else next.delete(qrId);
+    this.selectedIds.set(next);
+  }
+
+  toggleSelectAll(ev: Event): void {
+    const checked = (ev.target as HTMLInputElement).checked;
+    if (checked) {
+      this.selectedIds.set(new Set(this.qrCodes().map((q) => q.id)));
+    } else {
+      this.selectedIds.set(new Set());
+    }
+  }
+
+  rowCopies(qrId: string): number {
+    return this.batchCopies()[qrId] ?? 1;
+  }
+
+  setRowCopies(qrId: string, value: number): void {
+    const clean = Math.max(1, Math.min(42, Math.floor(Number(value) || 1)));
+    this.batchCopies.set({ ...this.batchCopies(), [qrId]: clean });
+  }
+
   generateQr(): void {
     if (!this.selectedProductId) return;
     this.error.set(null);
     this.api.generateQr(this.selectedProductId, this.labelFormat, this.selectedVariantId).subscribe({
       next: (created) => {
-        this.feedback.set('Scannable Product QR generated! Opening preview below.');
+        this.feedback.set('Scannable Product QR generated! Preview ready below.');
         this.loadQr();
         if (created?.id) {
           this.previewQrLabel(created.id);
@@ -370,26 +498,80 @@ export class GrowthStudioPageComponent implements OnInit {
     });
   }
 
-  printLabel(qrId: string): void {
+  directPrintRow(qrId: string): void {
     this.error.set(null);
     this.api.getQrLabel(qrId, this.labelFormat, this.printCopies).subscribe({
       next: (res) => {
         this.previewLabel.set(res);
-        this.openPrintableWindow(res);
+        this.directPrintHtml(res?.printableHtml || '');
       },
-      error: (err) => this.error.set(err?.error?.error?.message || 'Unable to open printable label.'),
+      error: (err) => this.error.set(err?.error?.error?.message || 'Unable to print QR label.'),
     });
   }
 
-  openPrintableWindow(labelRes: any): void {
-    const w = window.open('', '_blank');
-    if (w) {
-      w.document.open();
-      w.document.write(labelRes?.printableHtml || '');
-      w.document.close();
-    } else {
-      this.error.set('Pop-up blocked by browser. Allow pop-ups for this site or use Download QR (.svg) in the preview.');
+  openStudioRow(qrId: string): void {
+    this.error.set(null);
+    const win = preOpenPrintWindow('Loading Printable QR Label Studio...');
+    this.api.getQrLabel(qrId, this.labelFormat, this.printCopies).subscribe({
+      next: (res) => {
+        this.previewLabel.set(res);
+        renderIntoPrintWindow(res?.printableHtml || '', win);
+      },
+      error: (err) => {
+        if (win && !win.closed) win.close();
+        this.error.set(err?.error?.error?.message || 'Unable to open printable label.');
+      },
+    });
+  }
+
+  printBatch(openInStudio: boolean): void {
+    const ids = Array.from(this.selectedIds());
+    if (ids.length === 0) return;
+    this.error.set(null);
+
+    const copiesMap = this.batchCopies();
+    const items = ids.map((qrId) => ({
+      qrId,
+      copies: Math.max(1, Math.min(42, Number(copiesMap[qrId] || 1))),
+    }));
+    const batchFormat = this.labelFormat || 'A4_SHEET';
+    const win = openInStudio ? preOpenPrintWindow('Building Batch QR Print Sheet...') : null;
+
+    this.api.getBatchQrLabels(items, batchFormat).subscribe({
+      next: (res) => {
+        if (openInStudio) {
+          renderIntoPrintWindow(res?.printableHtml || '', win);
+        } else {
+          this.directPrintHtml(res?.printableHtml || '');
+        }
+      },
+      error: (err) => {
+        if (win && !win.closed) win.close();
+        this.error.set(err?.error?.error?.message || 'Unable to generate batch QR sheet.');
+      },
+    });
+  }
+
+  directPrintHtml(html: string): void {
+    if (!html) return;
+    const ok = printHtmlDirectly(html);
+    if (!ok) {
+      this.error.set('Could not open print dialog in this browser.');
     }
+  }
+
+  openPrintableWindow(labelRes: any): void {
+    renderIntoPrintWindow(labelRes?.printableHtml || '');
+  }
+
+  downloadQrPng(labelRes: any): void {
+    const dataUrl = labelRes?.pngDataUrl;
+    if (!dataUrl) return;
+    const sku = (labelRes?.labelDetails?.sku || 'product-qr').replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase();
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `${sku}-qr.png`;
+    a.click();
   }
 
   downloadQrSvg(labelRes: any): void {
@@ -403,6 +585,31 @@ export class GrowthStudioPageComponent implements OnInit {
     a.download = `${sku}-qr.svg`;
     a.click();
     URL.revokeObjectURL(url);
+  }
+
+  async deleteQr(qr: any): Promise<void> {
+    const ok = await this.modal.confirm({
+      eyebrow: 'QR CODE MANAGEMENT',
+      title: 'Delete QR Code?',
+      subtitle: `Remove QR label ${qr.qrCodeToken} for "${qr.product?.name}"? Existing printed tags with this token will stop resolving.`,
+      tone: 'danger',
+      confirmText: 'Delete QR Code',
+    });
+    if (!ok) return;
+    this.error.set(null);
+    this.api.deleteQrCode(qr.id).subscribe({
+      next: () => {
+        this.feedback.set('QR code deleted.');
+        if (this.previewLabel()?.id === qr.id) {
+          this.previewLabel.set(null);
+        }
+        const nextSel = new Set(this.selectedIds());
+        nextSel.delete(qr.id);
+        this.selectedIds.set(nextSel);
+        this.loadQr();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Unable to delete QR code.'),
+    });
   }
 
   draftInstagram(): void {

@@ -18,7 +18,7 @@ export interface QueuedOfflinePosBill {
   status: 'PENDING' | 'CONFLICT';
   errorMessage?: string;
   payload: {
-    items: Array<{ productId: string; variantId?: string; quantity: number }>;
+    items: Array<{ productId: string; variantId?: string; quantity: number; unitPriceOverride?: number }>;
     customerName?: string;
     customerPhone?: string;
     paymentMethod: 'CASH' | 'UPI' | 'CARD';
@@ -124,6 +124,7 @@ export class PosOfflineQueueService {
           productId: l.productId,
           ...(l.variantId ? { variantId: l.variantId } : {}),
           quantity: l.quantity,
+          unitPriceOverride: l.unitPrice,
         })),
         customerName: input.customerName || undefined,
         customerPhone: input.customerPhone || undefined,

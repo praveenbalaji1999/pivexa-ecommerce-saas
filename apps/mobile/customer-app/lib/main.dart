@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/config/app_config.dart';
 import 'core/routing/app_router.dart';
 import 'shared/theme/pivexa_theme.dart';
 
@@ -15,7 +16,7 @@ class PivexaCustomerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp.router(
-      title: 'PIVEXA Store',
+      title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
       theme: PivexaTheme.light(),
       routerConfig: appRouter,

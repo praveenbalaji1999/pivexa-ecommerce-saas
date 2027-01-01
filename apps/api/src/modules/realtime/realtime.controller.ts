@@ -77,9 +77,10 @@ export class RealtimeController {
 
     const sub = this.realtime.forTenant(tenant.tenantId).subscribe((evt) => {
       // Strictly privacy-safe: never expose customer names, emails, or order details publicly
+      const publicType = evt.type === 'STORE_SETTINGS_UPDATED' ? 'STORE_SETTINGS_UPDATED' : 'STOCK_UPDATED';
       res.write(
         `data: ${JSON.stringify({
-          type: 'STOCK_UPDATED',
+          type: publicType,
           productIds: evt.productIds ?? [],
           timestamp: evt.timestamp,
         })}\n\n`,

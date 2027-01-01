@@ -1,5 +1,5 @@
 import { CurrencyPipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription } from 'rxjs';
@@ -7,53 +7,147 @@ import { CustomerAuthService } from '../../core/services/customer-auth.service';
 import { StoreContextService } from '../../core/services/store-context.service';
 import { StorefrontApiService } from '../../core/services/storefront-api.service';
 import { StorefrontRealtimeService } from '../../core/services/storefront-realtime.service';
+import { StorefrontPaginationComponent } from '../../shared/components/pagination.component';
 import {
+  colourHex,
   discountPercent,
   getAvailableStock,
   isProductOutOfStock,
   resolveProductImage,
+  resolveStoreMediaUrl,
+  uniqueProductColours,
 } from '../../shared/utils/product-image.util';
 
 @Component({
   selector: 'pvx-sf-home',
   standalone: true,
-  imports: [CurrencyPipe, RouterLink, MatProgressSpinnerModule],
+  imports: [CurrencyPipe, RouterLink, MatProgressSpinnerModule, StorefrontPaginationComponent],
   template: `
-    <section class="hero">
-      <img src="/images/hero-banner.jpg" alt="Curated Luxury Collection" class="hero-img" />
-      <div class="hero-overlay"></div>
-      <div class="hero-inner">
-        <div class="hero-copy">
-          <span class="hero-pill">✨ NEW SEASON · HANDCRAFTED COLLECTION</span>
-          <h1>Elevated Everyday Craft, Delivered Direct.</h1>
-          <p>
-            {{ store.branding()?.tagline || 'Discover breathable handloom linen, royal Banarasi silk weaves, and vegetable-tanned leather essentials crafted for timeless wardrobes.' }}
-          </p>
-          <div class="hero-actions">
-            <a routerLink="/catalog" class="cta-primary">Shop Collection &rarr;</a>
-            <a routerLink="/register-store" class="cta-glass">Open Your Own Store</a>
+    @if (heroLayout() === 'SPLIT_EDITORIAL') {
+      <section class="hero-split" [class.h-compact]="heroHeight() === 'COMPACT'" [class.h-tall]="heroHeight() === 'TALL'">
+        <div class="split-inner">
+          <div class="split-copy">
+            <span class="hero-pill light-pill">✨ {{ heroBadge() }}</span>
+            <h1>{{ heroHeadline() }}</h1>
+            <p>{{ heroSubheadline() }}</p>
+            <div class="hero-actions">
+              <a routerLink="/catalog" class="cta-dark">{{ heroCtaText() }} &rarr;</a>
+              <a routerLink="/register-store" class="cta-outline">{{ heroSecondaryCtaText() }}</a>
+            </div>
+            <div class="hero-metrics dark-metrics">
+              <div><strong>4.9 ★</strong><span>Customer Rating</span></div>
+              <div><strong>100%</strong><span>Artisan Verified</span></div>
+              <div><strong>24–48h</strong><span>Express Dispatch</span></div>
+            </div>
           </div>
-          <div class="hero-metrics">
-            <div><strong>4.9 ★</strong><span>Customer Rating</span></div>
-            <div><strong>100%</strong><span>Artisan Verified</span></div>
-            <div><strong>24–48h</strong><span>Express Dispatch</span></div>
+          <div class="split-media-frame">
+            @if (isVideoBanner() && heroVideoSrc()) {
+              <video
+                #heroVid
+                [src]="heroVideoSrc()"
+                [poster]="heroPosterSrc()"
+                [autoplay]="heroAutoplay()"
+                [loop]="heroLoop()"
+                [muted]="videoMuted()"
+                playsinline
+                class="frame-media"
+              ></video>
+              <div class="vid-controls">
+                <button type="button" (click)="togglePlay(heroVid)">{{ videoPaused() ? '▶ Play' : '⏸ Pause' }}</button>
+                <button type="button" (click)="toggleMute(heroVid)">{{ videoMuted() ? '🔇 Unmute' : '🔊 Mute' }}</button>
+              </div>
+            } @else {
+              <img [src]="heroImageSrc()" [alt]="heroHeadline()" class="frame-media" />
+            }
           </div>
         </div>
-
-        @if (products().length > 0) {
-          <a [routerLink]="['/product', products()[0].slug]" class="hero-spotlight">
-            <img [src]="productImage(products()[0])" [alt]="products()[0].name" />
-            <div class="spot-info">
-              <span class="spot-tag">EDITOR'S PICK</span>
-              <strong>{{ products()[0].name }}</strong>
-              <span class="spot-price">
-                {{ (products()[0].discountPrice ?? products()[0].sellingPrice) | currency: currency() : 'symbol' : '1.0-0' }}
-              </span>
+      </section>
+    } @else if (heroLayout() === 'CARD_SHOWCASE') {
+      <section class="hero-stage">
+        <div class="stage-inner">
+          <div class="stage-copy">
+            <span class="hero-pill light-pill">✨ {{ heroBadge() }}</span>
+            <h1>{{ heroHeadline() }}</h1>
+            <p>{{ heroSubheadline() }}</p>
+            <div class="hero-actions center-actions">
+              <a routerLink="/catalog" class="cta-dark">{{ heroCtaText() }} &rarr;</a>
+              <a routerLink="/register-store" class="cta-outline">{{ heroSecondaryCtaText() }}</a>
             </div>
-          </a>
+          </div>
+          <div class="stage-media-wrap" [class.h-compact]="heroHeight() === 'COMPACT'" [class.h-tall]="heroHeight() === 'TALL'">
+            @if (isVideoBanner() && heroVideoSrc()) {
+              <video
+                #heroVid
+                [src]="heroVideoSrc()"
+                [poster]="heroPosterSrc()"
+                [autoplay]="heroAutoplay()"
+                [loop]="heroLoop()"
+                [muted]="videoMuted()"
+                playsinline
+                class="frame-media"
+              ></video>
+              <div class="vid-controls">
+                <button type="button" (click)="togglePlay(heroVid)">{{ videoPaused() ? '▶ Play' : '⏸ Pause' }}</button>
+                <button type="button" (click)="toggleMute(heroVid)">{{ videoMuted() ? '🔇 Unmute' : '🔊 Mute' }}</button>
+              </div>
+            } @else {
+              <img [src]="heroImageSrc()" [alt]="heroHeadline()" class="frame-media" />
+            }
+          </div>
+        </div>
+      </section>
+    } @else {
+      <section class="hero" [class.h-compact]="heroHeight() === 'COMPACT'" [class.h-tall]="heroHeight() === 'TALL'">
+        @if (isVideoBanner() && heroVideoSrc()) {
+          <video
+            #heroVid
+            [src]="heroVideoSrc()"
+            [poster]="heroPosterSrc()"
+            [autoplay]="heroAutoplay()"
+            [loop]="heroLoop()"
+            [muted]="videoMuted()"
+            playsinline
+            class="hero-img"
+          ></video>
+          <div class="vid-controls">
+            <button type="button" (click)="togglePlay(heroVid)">{{ videoPaused() ? '▶ Play' : '⏸ Pause' }}</button>
+            <button type="button" (click)="toggleMute(heroVid)">{{ videoMuted() ? '🔇 Unmute' : '🔊 Mute' }}</button>
+          </div>
+        } @else {
+          <img [src]="heroImageSrc()" [alt]="heroHeadline()" class="hero-img" />
         }
-      </div>
-    </section>
+        <div class="hero-overlay" [style.opacity]="heroOverlayOpacity()"></div>
+        <div class="hero-inner" [class.no-pick]="!showEditorPick() || products().length === 0">
+          <div class="hero-copy">
+            <span class="hero-pill">✨ {{ heroBadge() }}</span>
+            <h1>{{ heroHeadline() }}</h1>
+            <p>{{ heroSubheadline() }}</p>
+            <div class="hero-actions">
+              <a routerLink="/catalog" class="cta-primary">{{ heroCtaText() }} &rarr;</a>
+              <a routerLink="/register-store" class="cta-glass">{{ heroSecondaryCtaText() }}</a>
+            </div>
+            <div class="hero-metrics">
+              <div><strong>4.9 ★</strong><span>Customer Rating</span></div>
+              <div><strong>100%</strong><span>Artisan Verified</span></div>
+              <div><strong>24–48h</strong><span>Express Dispatch</span></div>
+            </div>
+          </div>
+
+          @if (showEditorPick() && products().length > 0) {
+            <a [routerLink]="['/product', products()[0].slug]" class="hero-spotlight">
+              <img [src]="productImage(products()[0])" [alt]="products()[0].name" />
+              <div class="spot-info">
+                <span class="spot-tag">EDITOR'S PICK</span>
+                <strong>{{ products()[0].name }}</strong>
+                <span class="spot-price">
+                  {{ (products()[0].discountPrice ?? products()[0].sellingPrice) | currency: currency() : 'symbol' : '1.0-0' }}
+                </span>
+              </div>
+            </a>
+          }
+        </div>
+      </section>
+    }
 
     <section class="trust-strip">
       <div class="trust-inner">
@@ -153,6 +247,14 @@ import {
                     }
                   </div>
                   <a [routerLink]="['/product', p.slug]" class="prod-title">{{ p.name }}</a>
+                  @if (colours(p).length > 0) {
+                    <div class="swatch-strip">
+                      @for (col of colours(p); track col) {
+                        <span class="swatch-mini" [style.background]="swatch(col)" [title]="col"></span>
+                      }
+                      <span class="swatch-lbl">{{ colours(p).length }} {{ colours(p).length === 1 ? 'Colour' : 'Colours' }}</span>
+                    </div>
+                  }
                   <div class="price-row">
                     <span class="price-now">
                       {{ (p.discountPrice ?? p.sellingPrice) | currency: currency() : 'symbol' : '1.0-0' }}
@@ -166,6 +268,16 @@ import {
               </article>
             }
           </div>
+
+          <pvx-sf-pagination
+            label="products"
+            [page]="page()"
+            [limit]="limit()"
+            [total]="totalProducts()"
+            [totalPages]="totalPages()"
+            (pageChange)="onPageChange($event)"
+            (limitChange)="onLimitChange($event)"
+          />
         }
       </section>
 
@@ -187,20 +299,34 @@ import {
   `,
   styles: [
     `
-      .hero {
-        position: relative;
-        min-height: 540px;
-        display: flex;
-        align-items: center;
-        overflow: hidden;
-        background: #0b1120;
-      }
-      .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0.72; }
-      .hero-overlay {
-        position: absolute;
-        inset: 0;
-        background: linear-gradient(100deg, rgba(11, 17, 32, 0.92) 0%, rgba(11, 17, 32, 0.65) 55%, rgba(11, 17, 32, 0.28) 100%);
-      }
+      .hero { position: relative; min-height: 540px; display: flex; align-items: center; overflow: hidden; background: #0b1120; }
+      .hero.h-compact { min-height: 420px; }
+      .hero.h-tall { min-height: 660px; }
+      .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .hero-overlay { position: absolute; inset: 0; background: #0b1120; }
+      .hero-inner.no-pick { grid-template-columns: 1fr; }
+      .vid-controls { position: absolute; right: 20px; bottom: 18px; z-index: 5; display: flex; gap: 8px; }
+      .vid-controls button { background: rgba(11, 17, 32, 0.72); backdrop-filter: blur(8px); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 999px; padding: 6px 13px; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .hero-split { background: #f8fafc; border-bottom: 1px solid var(--pvx-border); padding: 48px 24px; }
+      .hero-split.h-compact { padding: 28px 24px; }
+      .hero-split.h-tall { padding: 68px 24px; }
+      .split-inner { max-width: 1320px; margin: 0 auto; display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 40px; align-items: center; }
+      .split-copy h1, .stage-copy h1 { font-family: var(--pvx-font-serif); font-size: clamp(34px, 4.2vw, 54px); line-height: 1.08; margin: 0 0 16px; color: var(--pvx-ink); }
+      .split-copy p, .stage-copy p { font-size: 15.5px; line-height: 1.65; color: var(--pvx-muted); margin: 0 0 26px; }
+      .light-pill { background: #fef3c7 !important; color: #92400e !important; border-color: #fde68a !important; }
+      .cta-dark { background: var(--pvx-primary); color: #fff; padding: 13px 26px; border-radius: 999px; font-size: 14px; font-weight: 700; text-decoration: none; }
+      .cta-outline { border: 1px solid #cbd5e1; color: var(--pvx-ink); background: #fff; padding: 13px 24px; border-radius: 999px; font-size: 14px; font-weight: 600; text-decoration: none; }
+      .dark-metrics { border-top-color: #e2e8f0 !important; }
+      .dark-metrics strong { color: var(--pvx-ink) !important; }
+      .split-media-frame { position: relative; border-radius: 24px; overflow: hidden; aspect-ratio: 4 / 3; background: #0b1120; box-shadow: 0 24px 48px rgba(15, 23, 42, 0.16); }
+      .frame-media { width: 100%; height: 100%; object-fit: cover; display: block; }
+      .hero-stage { background: #fafaf9; border-bottom: 1px solid var(--pvx-border); padding: 48px 24px 52px; }
+      .stage-inner { max-width: 1240px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+      .stage-copy { text-align: center; max-width: 760px; margin: 0 auto; }
+      .center-actions { justify-content: center; margin-bottom: 0 !important; }
+      .stage-media-wrap { position: relative; border-radius: 24px; overflow: hidden; height: 480px; background: #0b1120; box-shadow: 0 24px 54px rgba(15, 23, 42, 0.18); }
+      .stage-media-wrap.h-compact { height: 360px; }
+      .stage-media-wrap.h-tall { height: 580px; }
       .hero-inner {
         position: relative;
         z-index: 2;
@@ -443,6 +569,9 @@ import {
       .rating { font-size: 12px; font-weight: 700; color: #d97706; }
       .prod-title { font-size: 16px; font-weight: 600; color: var(--pvx-ink); text-decoration: none; line-height: 1.35; }
       .prod-title:hover { color: var(--pvx-secondary); }
+      .swatch-strip { display: flex; align-items: center; gap: 5px; margin-top: 2px; }
+      .swatch-mini { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.25); display: inline-block; }
+      .swatch-lbl { font-size: 11px; color: #64748b; }
       .price-row { display: flex; align-items: baseline; gap: 8px; margin-top: 4px; }
       .price-now { font-size: 18px; font-weight: 800; color: var(--pvx-ink); }
       .price-mrp { font-size: 13px; color: #94a3b8; text-decoration: line-through; }
@@ -468,8 +597,9 @@ import {
       .empty-box { padding: 36px; background: #ffffff; border-radius: 16px; border: 1px solid var(--pvx-border); color: var(--pvx-muted); }
 
       @media (max-width: 960px) {
-        .hero-inner { grid-template-columns: 1fr; }
+        .hero-inner, .split-inner { grid-template-columns: 1fr; }
         .hero-spotlight { display: none; }
+        .stage-media-wrap { height: 300px; }
         .bento-grid { grid-template-columns: 1fr; }
         .hover-bag { opacity: 1; transform: translateY(0); }
       }
@@ -483,11 +613,56 @@ export class HomePageComponent implements OnInit, OnDestroy {
   private readonly realtime = inject(StorefrontRealtimeService);
   private readonly router = inject(Router);
   private stockSub?: Subscription;
+  private settingsSub?: Subscription;
 
   readonly loading = signal(true);
   readonly categories = signal<any[]>([]);
   readonly products = signal<any[]>([]);
+  readonly page = signal(1);
+  readonly limit = signal(12);
+  readonly totalProducts = signal(0);
+  readonly totalPages = signal(1);
   readonly toast = signal<string | null>(null);
+  readonly videoMuted = signal(true);
+  readonly videoPaused = signal(false);
+
+  private readonly bannerCfg = computed(() => this.store.branding()?.bannerConfigJson || {});
+  readonly heroLayout = computed(() => this.bannerCfg().layout || 'CINEMATIC_FULL');
+  readonly heroHeight = computed(() => this.bannerCfg().height || 'STANDARD');
+  readonly isVideoBanner = computed(() => this.bannerCfg().mediaType === 'VIDEO');
+  readonly heroVideoSrc = computed(() => resolveStoreMediaUrl(this.bannerCfg().videoUrl));
+  readonly heroPosterSrc = computed(() => resolveStoreMediaUrl(this.bannerCfg().videoPosterUrl) || '/images/hero-banner.jpg');
+  readonly heroImageSrc = computed(() => resolveStoreMediaUrl(this.bannerCfg().imageUrl) || '/images/hero-banner.jpg');
+  readonly heroBadge = computed(() => this.bannerCfg().badge || 'NEW SEASON · HANDCRAFTED COLLECTION');
+  readonly heroHeadline = computed(() => this.bannerCfg().headline || 'Elevated Everyday Craft, Delivered Direct.');
+  readonly heroSubheadline = computed(
+    () =>
+      this.bannerCfg().subheadline ||
+      this.store.branding()?.tagline ||
+      'Discover breathable handloom linen, royal Banarasi silk weaves, and vegetable-tanned leather essentials crafted for timeless wardrobes.',
+  );
+  readonly heroCtaText = computed(() => this.bannerCfg().ctaText || 'Shop Collection');
+  readonly heroSecondaryCtaText = computed(() => this.bannerCfg().secondaryCtaText || 'Open Your Own Store');
+  readonly heroOverlayOpacity = computed(() => this.bannerCfg().overlayOpacity ?? 0.55);
+  readonly heroAutoplay = computed(() => this.bannerCfg().autoplay !== false);
+  readonly heroLoop = computed(() => this.bannerCfg().loop !== false);
+  readonly showEditorPick = computed(() => this.bannerCfg().showEditorPick !== false);
+
+  togglePlay(vid: HTMLVideoElement): void {
+    if (vid.paused) {
+      void vid.play();
+      this.videoPaused.set(false);
+    } else {
+      vid.pause();
+      this.videoPaused.set(true);
+    }
+  }
+
+  toggleMute(vid: HTMLVideoElement): void {
+    const next = !this.videoMuted();
+    this.videoMuted.set(next);
+    vid.muted = next;
+  }
 
   currency(): string {
     return this.store.branding()?.currency || 'INR';
@@ -497,6 +672,12 @@ export class HomePageComponent implements OnInit, OnDestroy {
   }
   savings(p: any): number {
     return discountPercent(p.sellingPrice, p.discountPrice);
+  }
+  colours(p: any): string[] {
+    return uniqueProductColours(p);
+  }
+  swatch(c?: string): string {
+    return colourHex(c);
   }
   stockCount(p: any): number {
     return getAvailableStock(p);
@@ -523,16 +704,33 @@ export class HomePageComponent implements OnInit, OnDestroy {
     this.api.listCategories().subscribe({ next: (c) => this.categories.set(c), error: () => {} });
     this.loadProducts();
     this.stockSub = this.realtime.stockUpdated$.subscribe(() => this.loadProducts());
+    this.settingsSub = this.realtime.storeSettingsUpdated$.subscribe(() => {
+      this.store.loadBranding();
+    });
   }
 
   ngOnDestroy(): void {
     this.stockSub?.unsubscribe();
+    this.settingsSub?.unsubscribe();
+  }
+
+  onPageChange(nextPage: number): void {
+    this.page.set(nextPage);
+    this.loadProducts();
+  }
+
+  onLimitChange(nextLimit: number): void {
+    this.limit.set(nextLimit);
+    this.page.set(1);
+    this.loadProducts();
   }
 
   private loadProducts(): void {
-    this.api.listProducts({ limit: 12 }).subscribe({
+    this.api.listProducts({ page: this.page(), limit: this.limit() }).subscribe({
       next: (r) => {
         this.products.set(r.items);
+        this.totalProducts.set(r.total);
+        this.totalPages.set(r.totalPages);
         this.loading.set(false);
       },
       error: () => this.loading.set(false),

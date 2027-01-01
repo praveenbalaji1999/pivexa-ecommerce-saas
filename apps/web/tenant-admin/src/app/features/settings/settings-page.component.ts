@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
+import { HttpEventType } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatCheckboxModule } from '@angular/material/checkbox';
@@ -8,18 +9,310 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TenantAdminApiService } from '../../core/services/tenant-admin-api.service';
+import { prepareImageForUpload, resolveAssetUrl } from '../../shared/utils/media.util';
+
+export type HeroMediaType = 'IMAGE' | 'VIDEO';
+export type HeroLayoutType = 'CINEMATIC_FULL' | 'SPLIT_EDITORIAL' | 'CARD_SHOWCASE';
+export type HeroHeightType = 'COMPACT' | 'STANDARD' | 'TALL';
+
+export interface StoreBannerConfig {
+  mediaType: HeroMediaType;
+  layout: HeroLayoutType;
+  height: HeroHeightType;
+  videoUrl: string;
+  videoPosterUrl: string;
+  imageUrl: string;
+  badge: string;
+  headline: string;
+  subheadline: string;
+  ctaText: string;
+  secondaryCtaText: string;
+  overlayOpacity: number;
+  autoplay: boolean;
+  loop: boolean;
+  muted: boolean;
+  showEditorPick: boolean;
+}
+
+const DEFAULT_BANNER: StoreBannerConfig = {
+  mediaType: 'IMAGE',
+  layout: 'CINEMATIC_FULL',
+  height: 'STANDARD',
+  videoUrl: '',
+  videoPosterUrl: '',
+  imageUrl: '',
+  badge: 'NEW SEASON · HANDCRAFTED COLLECTION',
+  headline: 'Elevated Everyday Craft, Delivered Direct.',
+  subheadline: '',
+  ctaText: 'Shop Collection',
+  secondaryCtaText: 'Explore Catalog',
+  overlayOpacity: 0.55,
+  autoplay: true,
+  loop: true,
+  muted: true,
+  showEditorPick: true,
+};
 
 @Component({
   selector: 'pvx-ta-settings',
   standalone: true,
-  imports: [DatePipe, ReactiveFormsModule, MatCardModule, MatButtonModule, MatCheckboxModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    DatePipe,
+    FormsModule,
+    ReactiveFormsModule,
+    MatCardModule,
+    MatButtonModule,
+    MatCheckboxModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
   template: `
-    <div class="head"><h1>Store Settings, Customer Payments & Subscription</h1><p>Configure branding, tenant-owned customer payment gateways (encrypted at rest), and review plan limits.</p></div>
+    <div class="head">
+      <span class="eyebrow">STOREFRONT STUDIO &amp; CONFIGURATION</span>
+      <h1>Store Settings, Hero Banner Studio &amp; Payments</h1>
+      <p>Customize your live website hero with dynamic Video or Image banners, selectable page layouts, branding, and direct payment gateways.</p>
+    </div>
+
     @if (feedback()) { <div class="banner ok">{{ feedback() }}</div> }
     @if (error()) { <div class="banner err">{{ error() }}</div> }
 
+    <!-- HERO BANNER & STOREFRONT LAYOUT STUDIO -->
+    <mat-card class="panel studio-panel">
+      <div class="studio-head">
+        <div>
+          <span class="eyebrow">DYNAMIC STOREFRONT DESIGNER</span>
+          <h2>Hero Banner Studio (Video &amp; Image + Structured Layouts)</h2>
+          <p class="hint">Upload a dynamic tenant video (MP4/WebM) or custom banner image and choose how your storefront hero is structured. Changes push live to your website immediately.</p>
+        </div>
+        <button mat-flat-button color="primary" type="button" [disabled]="savingBanner()" (click)="saveSettings()">
+          {{ savingBanner() ? 'Publishing...' : 'Save & Publish to Storefront' }}
+        </button>
+      </div>
+
+      <!-- 1. Media Type Toggle -->
+      <div class="studio-section">
+        <label class="sec-lbl">1. Choose Hero Banner Mode</label>
+        <div class="mode-grid">
+          <button
+            type="button"
+            class="choice-card"
+            [class.active]="banner.mediaType === 'VIDEO'"
+            (click)="banner.mediaType = 'VIDEO'"
+          >
+            <span class="choice-tag">DYNAMIC MOTION</span>
+            <strong>Video Banner (MP4 / WebM)</strong>
+            <span>Upload a looping fashion reel, product showcase, or boutique tour video.</span>
+          </button>
+          <button
+            type="button"
+            class="choice-card"
+            [class.active]="banner.mediaType === 'IMAGE'"
+            (click)="banner.mediaType = 'IMAGE'"
+          >
+            <span class="choice-tag">EDITORIAL STILL</span>
+            <strong>Image Banner (JPG / PNG / WEBP / AVIF)</strong>
+            <span>Upload a crisp editorial lookbook photograph or seasonal campaign visual.</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 2. Layout Structure Selector -->
+      <div class="studio-section">
+        <label class="sec-lbl">2. Choose Storefront Hero Structure</label>
+        <div class="layout-grid">
+          <button
+            type="button"
+            class="layout-card"
+            [class.active]="banner.layout === 'CINEMATIC_FULL'"
+            (click)="banner.layout = 'CINEMATIC_FULL'"
+          >
+            <div class="wire wire-full">
+              <div class="w-text"><span></span><span></span></div>
+              <div class="w-card"></div>
+            </div>
+            <strong>Cinematic Fullscreen</strong>
+            <span>Edge-to-edge full-bleed {{ banner.mediaType === 'VIDEO' ? 'video' : 'image' }} backdrop with dark gradient &amp; overlay headline.</span>
+          </button>
+
+          <button
+            type="button"
+            class="layout-card"
+            [class.active]="banner.layout === 'SPLIT_EDITORIAL'"
+            (click)="banner.layout = 'SPLIT_EDITORIAL'"
+          >
+            <div class="wire wire-split">
+              <div class="w-left"><span></span><span></span></div>
+              <div class="w-media"></div>
+            </div>
+            <strong>Split Editorial (50 / 50)</strong>
+            <span>Clean luxury typography on the left paired with a framed {{ banner.mediaType === 'VIDEO' ? 'video reel' : 'banner photo' }} on the right.</span>
+          </button>
+
+          <button
+            type="button"
+            class="layout-card"
+            [class.active]="banner.layout === 'CARD_SHOWCASE'"
+            (click)="banner.layout = 'CARD_SHOWCASE'"
+          >
+            <div class="wire wire-stage">
+              <div class="w-top"><span></span></div>
+              <div class="w-stage-media"></div>
+            </div>
+            <strong>Architectural Stage</strong>
+            <span>Centered campaign headline above a wide cinema-framed {{ banner.mediaType === 'VIDEO' ? 'video player' : 'campaign canvas' }}.</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. Dynamic Media Upload -->
+      <div class="studio-section">
+        <label class="sec-lbl">3. Upload {{ banner.mediaType === 'VIDEO' ? 'Store Banner Video & Optional Poster' : 'Store Banner Image' }}</label>
+
+        @if (banner.mediaType === 'VIDEO') {
+          <div class="upload-grid">
+            <div class="upload-box">
+              <strong>Upload Banner Video (MP4 / WebM, max 50 MB)</strong>
+              <input type="file" accept="video/mp4,video/webm" (change)="onVideoSelected($event)" [disabled]="uploadingMedia()" />
+              @if (uploadProgress() !== null) {
+                <div class="prog-wrap">
+                  <div class="prog-bar" [style.width.%]="uploadProgress()"></div>
+                  <span>Uploading video... {{ uploadProgress() }}%</span>
+                </div>
+              }
+              <mat-form-field appearance="outline" class="url-field">
+                <mat-label>Or Direct Video URL (auto-filled after upload)</mat-label>
+                <input matInput [(ngModel)]="banner.videoUrl" placeholder="/uploads/tenants/.../banner.mp4" />
+              </mat-form-field>
+            </div>
+
+            <div class="upload-box">
+              <strong>Video Poster Image (Optional thumbnail while video loads)</strong>
+              <input type="file" accept="image/*" (change)="onImageSelected($event, 'poster')" [disabled]="uploadingMedia()" />
+              <mat-form-field appearance="outline" class="url-field">
+                <mat-label>Poster Image URL</mat-label>
+                <input matInput [(ngModel)]="banner.videoPosterUrl" placeholder="Auto-filled on image upload" />
+              </mat-form-field>
+            </div>
+          </div>
+          <div class="toggle-row">
+            <mat-checkbox [(ngModel)]="banner.autoplay">Autoplay on load</mat-checkbox>
+            <mat-checkbox [(ngModel)]="banner.loop">Seamless Loop</mat-checkbox>
+            <mat-checkbox [(ngModel)]="banner.muted">Start Muted (recommended for browser autoplay)</mat-checkbox>
+            <mat-checkbox [(ngModel)]="banner.showEditorPick">Show Editor's Pick Product Card</mat-checkbox>
+          </div>
+        } @else {
+          <div class="upload-grid">
+            <div class="upload-box">
+              <strong>Upload Custom Hero Banner Image (JPG / PNG / WEBP / AVIF)</strong>
+              <input type="file" accept="image/*" (change)="onImageSelected($event, 'hero')" [disabled]="uploadingMedia()" />
+              <mat-form-field appearance="outline" class="url-field">
+                <mat-label>Banner Image URL (auto-filled after upload)</mat-label>
+                <input matInput [(ngModel)]="banner.imageUrl" placeholder="/uploads/tenants/.../hero.jpg or leave empty for default" />
+              </mat-form-field>
+            </div>
+            <div class="upload-box">
+              <strong>Quick Display Options</strong>
+              <div class="toggle-row vertical">
+                <mat-checkbox [(ngModel)]="banner.showEditorPick">Show Editor's Pick Product Card</mat-checkbox>
+              </div>
+              <button mat-stroked-button type="button" (click)="banner.imageUrl = ''">Use Default Editorial Banner</button>
+            </div>
+          </div>
+        }
+      </div>
+
+      <!-- 4. Custom Copy & Visual Tuning -->
+      <div class="studio-section">
+        <label class="sec-lbl">4. Customize Copy, Height &amp; Contrast</label>
+        <div class="grid-form">
+          <mat-form-field appearance="outline"><mat-label>Eyebrow Badge</mat-label><input matInput [(ngModel)]="banner.badge" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Hero Headline</mat-label><input matInput [(ngModel)]="banner.headline" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Primary CTA Label</mat-label><input matInput [(ngModel)]="banner.ctaText" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Secondary CTA Label</mat-label><input matInput [(ngModel)]="banner.secondaryCtaText" /></mat-form-field>
+          <mat-form-field appearance="outline">
+            <mat-label>Banner Height</mat-label>
+            <mat-select [(ngModel)]="banner.height">
+              <mat-option value="COMPACT">Compact (420px)</mat-option>
+              <mat-option value="STANDARD">Standard (540px)</mat-option>
+              <mat-option value="TALL">Tall Cinema (660px)</mat-option>
+            </mat-select>
+          </mat-form-field>
+          <div class="slider-box">
+            <span>Overlay Darkness: <strong>{{ (banner.overlayOpacity * 100).toFixed(0) }}%</strong></span>
+            <input type="range" min="0.15" max="0.80" step="0.05" [(ngModel)]="banner.overlayOpacity" />
+          </div>
+          <mat-form-field appearance="outline" class="full">
+            <mat-label>Hero Subheadline (defaults to Store Tagline if empty)</mat-label>
+            <input matInput [(ngModel)]="banner.subheadline" placeholder="Discover breathable handloom weaves, festive drops, and direct craft..." />
+          </mat-form-field>
+        </div>
+      </div>
+
+      <!-- 5. Live Storefront Hero Preview -->
+      <div class="studio-section">
+        <label class="sec-lbl">5. Live Storefront Preview ({{ banner.layout }} · {{ banner.mediaType }})</label>
+        <div class="live-preview" [class.prev-split]="banner.layout === 'SPLIT_EDITORIAL'" [class.prev-stage]="banner.layout === 'CARD_SHOWCASE'">
+          @if (banner.layout === 'CINEMATIC_FULL') {
+            <div class="prev-media-bg">
+              @if (banner.mediaType === 'VIDEO' && previewMediaUrl(banner.videoUrl)) {
+                <video [src]="previewMediaUrl(banner.videoUrl)" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
+              } @else if (previewMediaUrl(banner.imageUrl)) {
+                <img [src]="previewMediaUrl(banner.imageUrl)" alt="Banner Preview" />
+              } @else {
+                <div class="prev-default-grad"></div>
+              }
+              <div class="prev-tint" [style.opacity]="banner.overlayOpacity"></div>
+            </div>
+            <div class="prev-overlay-copy">
+              <span class="prev-pill">{{ banner.badge || 'NEW SEASON' }}</span>
+              <h3>{{ banner.headline || storeForm.controls.storeName.value || 'Your Store Headline' }}</h3>
+              <p>{{ banner.subheadline || storeForm.controls.tagline.value || 'Your store tagline appears here.' }}</p>
+              <div class="prev-ctas">
+                <span class="prev-btn primary">{{ banner.ctaText || 'Shop Collection' }} &rarr;</span>
+                <span class="prev-btn ghost">{{ banner.secondaryCtaText || 'Explore Catalog' }}</span>
+              </div>
+            </div>
+          } @else if (banner.layout === 'SPLIT_EDITORIAL') {
+            <div class="prev-split-copy">
+              <span class="prev-pill dark">{{ banner.badge || 'NEW SEASON' }}</span>
+              <h3>{{ banner.headline || storeForm.controls.storeName.value || 'Your Store Headline' }}</h3>
+              <p>{{ banner.subheadline || storeForm.controls.tagline.value || 'Clean editorial brand story paired with dynamic showcase media.' }}</p>
+              <div class="prev-ctas">
+                <span class="prev-btn dark">{{ banner.ctaText || 'Shop Collection' }} &rarr;</span>
+              </div>
+            </div>
+            <div class="prev-split-media">
+              @if (banner.mediaType === 'VIDEO' && previewMediaUrl(banner.videoUrl)) {
+                <video [src]="previewMediaUrl(banner.videoUrl)" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
+              } @else if (previewMediaUrl(banner.imageUrl)) {
+                <img [src]="previewMediaUrl(banner.imageUrl)" alt="Banner Preview" />
+              } @else {
+                <div class="prev-placeholder">{{ banner.mediaType === 'VIDEO' ? 'Upload MP4/WebM Video' : 'Upload Banner Image' }}</div>
+              }
+            </div>
+          } @else {
+            <div class="prev-stage-copy">
+              <span class="prev-pill dark">{{ banner.badge || 'NEW SEASON' }}</span>
+              <h3>{{ banner.headline || storeForm.controls.storeName.value || 'Your Store Headline' }}</h3>
+              <p>{{ banner.subheadline || storeForm.controls.tagline.value || 'Centered campaign statement above a cinema-framed showcase.' }}</p>
+            </div>
+            <div class="prev-stage-frame">
+              @if (banner.mediaType === 'VIDEO' && previewMediaUrl(banner.videoUrl)) {
+                <video [src]="previewMediaUrl(banner.videoUrl)" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
+              } @else if (previewMediaUrl(banner.imageUrl)) {
+                <img [src]="previewMediaUrl(banner.imageUrl)" alt="Banner Preview" />
+              } @else {
+                <div class="prev-placeholder">{{ banner.mediaType === 'VIDEO' ? 'Upload MP4/WebM Video' : 'Upload Banner Image' }}</div>
+              }
+            </div>
+          }
+        </div>
+      </div>
+    </mat-card>
+
     <mat-card class="panel">
-      <h2>Store Identity & SEO</h2>
+      <h2>Store Identity &amp; SEO</h2>
       <form [formGroup]="storeForm" (ngSubmit)="saveSettings()" class="grid-form">
         <mat-form-field appearance="outline"><mat-label>Store Name</mat-label><input matInput formControlName="storeName" /></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Tagline</mat-label><input matInput formControlName="tagline" /></mat-form-field>
@@ -27,7 +320,7 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
         <mat-form-field appearance="outline"><mat-label>Default Tax Rate (%)</mat-label><input matInput type="number" formControlName="defaultTaxRate" /></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>Primary Color</mat-label><input matInput formControlName="primaryColor" /></mat-form-field>
         <mat-form-field appearance="outline"><mat-label>SEO Title</mat-label><input matInput formControlName="seoTitle" /></mat-form-field>
-        <div class="full"><button mat-flat-button color="primary" type="submit">Save Store Settings</button></div>
+        <div class="full"><button mat-flat-button color="primary" type="submit">Save Store &amp; Banner Settings</button></div>
       </form>
     </mat-card>
 
@@ -57,7 +350,7 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
 
     @if (subscription(); as sub) {
       <mat-card class="panel">
-        <h2>Subscription & Plan Usage</h2>
+        <h2>Subscription &amp; Plan Usage</h2>
         <p>Plan: <strong>{{ sub.subscription?.plan?.name || 'None' }}</strong> · Status: <strong>{{ sub.subscription?.status || 'NONE' }}</strong> · Period ends: {{ sub.subscription?.currentPeriodEnd | date: 'mediumDate' }}</p>
         <p class="hint">Usage: {{ sub.usage?.productsCount }}/{{ sub.subscription?.plan?.maxProducts }} products · {{ sub.usage?.staffCount }}/{{ sub.subscription?.plan?.maxStaff }} staff · {{ sub.usage?.ordersThisMonth }}/{{ sub.subscription?.plan?.maxOrdersPerMonth }} monthly orders</p>
       </mat-card>
@@ -66,17 +359,76 @@ import { TenantAdminApiService } from '../../core/services/tenant-admin-api.serv
   styles: [
     `
       .head { margin-bottom: 16px; }
-      .head h1 { margin: 0 0 4px; font-size: 24px; }
+      .eyebrow { font-size: 11px; font-weight: 800; letter-spacing: 0.14em; color: #059669; }
+      .head h1 { margin: 4px 0; font-size: 25px; font-weight: 800; }
       .head p { margin: 0; color: #475569; font-size: 14px; }
-      .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
+      .banner { padding: 11px 14px; border-radius: 10px; margin-bottom: 12px; font-size: 13px; font-weight: 600; }
       .banner.ok { background: #dcfce7; color: #166534; }
       .banner.err { background: #fee2e2; color: #991b1b; }
-      .panel { padding: 20px; margin-bottom: 16px; }
-      .panel h2 { margin: 0 0 8px; font-size: 16px; }
+      .panel { padding: 22px; margin-bottom: 18px; }
+      .panel h2 { margin: 2px 0 8px; font-size: 17px; font-weight: 800; }
       .hint { font-size: 13px; color: #64748b; margin: 0 0 12px; }
+      .studio-panel { border: 1.5px solid #cbd5e1 !important; }
+      .studio-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+      .studio-section { margin-top: 16px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+      .sec-lbl { display: block; font-size: 12.5px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.06em; color: #0f172a; margin-bottom: 10px; }
+      .mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 12px; }
+      .choice-card, .layout-card { text-align: left; border: 1.5px solid #cbd5e1; background: #fff; border-radius: 14px; padding: 14px 16px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; font-family: inherit; transition: all 0.16s ease; }
+      .choice-card strong, .layout-card strong { font-size: 14.5px; color: #0f172a; }
+      .choice-card span, .layout-card span { font-size: 12px; color: #64748b; line-height: 1.45; }
+      .choice-tag { font-size: 10px !important; font-weight: 800; letter-spacing: 0.1em; color: #059669 !important; }
+      .choice-card.active, .layout-card.active { border-color: #0f172a; background: #f8fafc; box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.12); }
+      .layout-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+      .wire { height: 64px; border-radius: 8px; background: #e2e8f0; margin-bottom: 8px; padding: 8px; display: flex; gap: 8px; align-items: center; }
+      .wire-full { background: linear-gradient(110deg, #0f172a, #334155); justify-content: space-between; }
+      .wire-full .w-text { display: flex; flex-direction: column; gap: 5px; width: 55%; }
+      .wire-full .w-text span { height: 7px; border-radius: 4px; background: rgba(255,255,255,0.8); }
+      .wire-full .w-text span:last-child { width: 65%; opacity: 0.5; }
+      .wire-full .w-card { width: 30%; height: 100%; border-radius: 6px; background: rgba(255,255,255,0.22); border: 1px solid rgba(255,255,255,0.35); }
+      .wire-split { background: #f8fafc; border: 1px solid #cbd5e1; }
+      .wire-split .w-left { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+      .wire-split .w-left span { height: 7px; border-radius: 4px; background: #0f172a; width: 85%; }
+      .wire-split .w-left span:last-child { width: 55%; background: #94a3b8; }
+      .wire-split .w-media { flex: 1; height: 100%; border-radius: 6px; background: linear-gradient(135deg, #0f172a, #475569); }
+      .wire-stage { flex-direction: column; background: #f8fafc; border: 1px solid #cbd5e1; gap: 5px; }
+      .wire-stage .w-top { width: 100%; display: flex; justify-content: center; }
+      .wire-stage .w-top span { width: 45%; height: 6px; border-radius: 4px; background: #0f172a; }
+      .wire-stage .w-stage-media { width: 100%; flex: 1; border-radius: 6px; background: linear-gradient(135deg, #0f172a, #334155); }
+      .upload-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+      .upload-box { border: 1px dashed #cbd5e1; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; background: #fafafa; }
+      .url-field { width: 100%; margin-bottom: -14px; }
+      .prog-wrap { background: #e2e8f0; border-radius: 999px; height: 18px; position: relative; overflow: hidden; }
+      .prog-bar { height: 100%; background: #059669; transition: width 0.2s ease; }
+      .prog-wrap span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #0f172a; }
+      .toggle-row { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; }
+      .toggle-row.vertical { flex-direction: column; gap: 6px; margin-top: 0; }
+      .slider-box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; display: flex; flex-direction: column; justify-content: center; gap: 6px; font-size: 12.5px; }
+      .live-preview { position: relative; border-radius: 16px; overflow: hidden; min-height: 240px; background: #0b1120; color: #fff; display: flex; align-items: center; }
+      .prev-media-bg { position: absolute; inset: 0; }
+      .prev-media-bg video, .prev-media-bg img { width: 100%; height: 100%; object-fit: cover; }
+      .prev-default-grad { width: 100%; height: 100%; background: linear-gradient(135deg, #0f172a 0%, #1e293b 50%, #334155 100%); }
+      .prev-tint { position: absolute; inset: 0; background: #0b1120; }
+      .prev-overlay-copy { position: relative; z-index: 2; padding: 28px; max-width: 560px; }
+      .prev-pill { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.12em; padding: 4px 10px; border-radius: 999px; background: rgba(251, 191, 36, 0.2); color: #fde68a; border: 1px solid rgba(251, 191, 36, 0.4); }
+      .prev-pill.dark { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+      .prev-overlay-copy h3, .prev-split-copy h3, .prev-stage-copy h3 { margin: 10px 0 6px; font-size: 24px; line-height: 1.15; }
+      .prev-overlay-copy p { margin: 0 0 14px; font-size: 13px; color: #cbd5e1; }
+      .prev-ctas { display: flex; gap: 8px; flex-wrap: wrap; }
+      .prev-btn { padding: 7px 14px; border-radius: 8px; font-size: 12px; font-weight: 700; }
+      .prev-btn.primary { background: #fff; color: #0b1120; }
+      .prev-btn.ghost { border: 1px solid rgba(255,255,255,0.4); color: #fff; }
+      .prev-btn.dark { background: #0f172a; color: #fff; }
+      .live-preview.prev-split { background: #f8fafc; color: #0f172a; border: 1px solid #e2e8f0; display: grid; grid-template-columns: 1fr 1fr; padding: 20px; gap: 20px; }
+      .prev-split-copy p, .prev-stage-copy p { margin: 0 0 12px; font-size: 13px; color: #475569; }
+      .prev-split-media { height: 200px; border-radius: 12px; overflow: hidden; background: #0f172a; }
+      .prev-split-media video, .prev-split-media img, .prev-stage-frame video, .prev-stage-frame img { width: 100%; height: 100%; object-fit: cover; }
+      .live-preview.prev-stage { background: #f8fafc; color: #0f172a; border: 1px solid #e2e8f0; flex-direction: column; padding: 20px; gap: 14px; text-align: center; }
+      .prev-stage-frame { width: 100%; height: 190px; border-radius: 14px; overflow: hidden; background: #0f172a; }
+      .prev-placeholder { width: 100%; height: 100%; display: grid; place-items: center; color: #94a3b8; font-size: 13px; font-weight: 700; }
       .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
       .full { grid-column: 1 / -1; }
       .checks { display: flex; gap: 16px; }
+      @media (max-width: 760px) { .live-preview.prev-split { grid-template-columns: 1fr; } }
     `,
   ],
 })
@@ -87,6 +439,11 @@ export class SettingsPageComponent implements OnInit {
   readonly subscription = signal<any>(null);
   readonly feedback = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+  readonly uploadingMedia = signal(false);
+  readonly uploadProgress = signal<number | null>(null);
+  readonly savingBanner = signal(false);
+
+  banner: StoreBannerConfig = { ...DEFAULT_BANNER };
 
   readonly storeForm = this.fb.nonNullable.group({
     storeName: ['', Validators.required],
@@ -109,7 +466,11 @@ export class SettingsPageComponent implements OnInit {
   ngOnInit(): void {
     this.api.getStoreSettings().subscribe({
       next: (s) => {
-        if (s) this.storeForm.patchValue(s);
+        if (!s) return;
+        this.storeForm.patchValue(s);
+        if (s.bannerConfigJson && typeof s.bannerConfigJson === 'object') {
+          this.banner = { ...DEFAULT_BANNER, ...s.bannerConfigJson };
+        }
       },
       error: () => {},
     });
@@ -119,10 +480,108 @@ export class SettingsPageComponent implements OnInit {
     });
   }
 
+  previewMediaUrl(url?: string): string | null {
+    if (!url || !url.trim()) return null;
+    return resolveAssetUrl(url.trim());
+  }
+
+  onVideoSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (!['video/mp4', 'video/webm'].includes(file.type)) {
+      this.error.set('Please select an MP4 or WebM video file (up to 50 MB).');
+      return;
+    }
+    this.uploadingMedia.set(true);
+    this.uploadProgress.set(5);
+    this.error.set(null);
+    this.feedback.set(null);
+
+    this.api.uploadBannerMedia(file, 'store_banner').subscribe({
+      next: (ev) => {
+        if (ev.type === HttpEventType.UploadProgress && ev.total) {
+          this.uploadProgress.set(Math.min(99, Math.round((ev.loaded / ev.total) * 100)));
+        } else if (ev.type === HttpEventType.Response) {
+          const asset = ev.body?.data;
+          this.uploadingMedia.set(false);
+          this.uploadProgress.set(null);
+          if (asset?.publicUrl || asset?.storageKey) {
+            this.banner.videoUrl = asset.publicUrl || `/uploads/${asset.storageKey}`;
+            this.banner.mediaType = 'VIDEO';
+            this.feedback.set('Banner video uploaded! Click "Save & Publish to Storefront" to push it live.');
+          }
+        }
+      },
+      error: (err) => {
+        this.uploadingMedia.set(false);
+        this.uploadProgress.set(null);
+        this.error.set(err?.error?.error?.message || 'Video upload failed (max 50 MB MP4/WebM).');
+      },
+    });
+    input.value = '';
+  }
+
+  async onImageSelected(event: Event, target: 'hero' | 'poster'): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    this.uploadingMedia.set(true);
+    this.error.set(null);
+    this.feedback.set(null);
+    try {
+      const prepared = await prepareImageForUpload(file);
+      this.api
+        .uploadFile({
+          originalName: prepared.originalName,
+          mimeType: prepared.mimeType,
+          base64Content: prepared.base64Content,
+          purpose: 'store_banner',
+        })
+        .subscribe({
+          next: (asset) => {
+            this.uploadingMedia.set(false);
+            const url = asset?.publicUrl || `/uploads/${asset?.storageKey}`;
+            if (target === 'hero') {
+              this.banner.imageUrl = url;
+              this.banner.mediaType = 'IMAGE';
+              this.feedback.set('Banner image uploaded! Click "Save & Publish to Storefront" to go live.');
+            } else {
+              this.banner.videoPosterUrl = url;
+              this.feedback.set('Video poster thumbnail uploaded! Click "Save & Publish to Storefront" to apply.');
+            }
+          },
+          error: (err) => {
+            this.uploadingMedia.set(false);
+            this.error.set(err?.error?.error?.message || 'Image upload failed (max 10 MB).');
+          },
+        });
+    } catch {
+      this.uploadingMedia.set(false);
+      this.error.set('Could not decode image file. Try JPG, PNG, WEBP, or AVIF.');
+    }
+    input.value = '';
+  }
+
   saveSettings(): void {
-    this.api.updateStoreSettings(this.storeForm.getRawValue()).subscribe({
-      next: () => this.feedback.set('Store settings saved.'),
-      error: (err) => this.error.set(err?.error?.error?.message || 'Failed to save settings.'),
+    this.savingBanner.set(true);
+    this.error.set(null);
+    const payload = {
+      ...this.storeForm.getRawValue(),
+      bannerConfigJson: {
+        ...this.banner,
+        overlayOpacity: Number(this.banner.overlayOpacity),
+      },
+    };
+    this.api.updateStoreSettings(payload).subscribe({
+      next: () => {
+        this.savingBanner.set(false);
+        this.feedback.set('Store settings & dynamic hero banner published live to your storefront!');
+      },
+      error: (err) => {
+        this.savingBanner.set(false);
+        this.error.set(err?.error?.error?.message || 'Failed to save settings.');
+      },
     });
   }
 

@@ -84,4 +84,8 @@ export class UpdateStoreSettingDto {
   @IsOptional()
   @IsObject()
   socialLinksJson?: Record<string, string>;
+
+  @IsOptional()
+  @IsObject()
+  bannerConfigJson?: Record<string, unknown>;
 }

@@ -8,6 +8,7 @@ import {
   MasterAdminApiService,
   SubscriptionListItem,
 } from '../../core/services/master-admin-api.service';
+import { PivexaModalService } from '../../shared/components/pivexa-modal.service';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
 
 @Component({
@@ -116,6 +117,7 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
 })
 export class BillingPageComponent implements OnInit {
   private readonly api = inject(MasterAdminApiService);
+  private readonly modal = inject(PivexaModalService);
 
   readonly loading = signal(true);
   readonly sweeping = signal(false);
@@ -161,9 +163,25 @@ export class BillingPageComponent implements OnInit {
     });
   }
 
-  markPaid(inv: InvoiceListItem): void {
-    const note = window.prompt(`Reference / bank transfer note for ${inv.invoiceNumber}:`, 'Offline settlement') ?? undefined;
-    this.api.markInvoicePaid(inv.id, note).subscribe({
+  async markPaid(inv: InvoiceListItem): Promise<void> {
+    const res = await this.modal.open({
+      eyebrow: 'PLATFORM BILLING',
+      title: `Settle Invoice ${inv.invoiceNumber}`,
+      subtitle: `Mark this invoice as PAID and activate the tenant's subscription.`,
+      tone: 'success',
+      confirmText: 'Mark as Paid',
+      fields: [
+        {
+          key: 'note',
+          label: 'Reference / Bank Transfer Note',
+          type: 'text',
+          defaultValue: 'Offline settlement',
+          placeholder: 'UTR / NEFT / UPI transaction reference',
+        },
+      ],
+    });
+    if (!res) return;
+    this.api.markInvoicePaid(inv.id, res['note'] || undefined).subscribe({
       next: () => {
         this.feedback.set(`Invoice ${inv.invoiceNumber} marked PAID and tenant subscription activated.`);
         this.load();

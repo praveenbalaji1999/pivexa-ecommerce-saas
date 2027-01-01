@@ -61,8 +61,8 @@ const SAMPLE_PLANS = [
     features: [
       { featureKey: 'QR_CODES', enabled: true },
       { featureKey: 'CUSTOM_DOMAIN', enabled: false },
-      { featureKey: 'AI_VISUALISATION', enabled: false, limitValue: 0 },
-      { featureKey: 'INSTAGRAM_CAMPAIGNS', enabled: false },
+      { featureKey: 'AI_VISUALISATION', enabled: true, limitValue: 10 },
+      { featureKey: 'INSTAGRAM_CAMPAIGNS', enabled: true },
     ],
   },
   {

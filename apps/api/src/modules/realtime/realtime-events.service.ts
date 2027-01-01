@@ -5,7 +5,8 @@ export type TenantRealtimeEventType =
   | 'ORDER_CREATED'
   | 'POS_SALE_CREATED'
   | 'ORDER_STATUS_UPDATED'
-  | 'STOCK_UPDATED';
+  | 'STOCK_UPDATED'
+  | 'STORE_SETTINGS_UPDATED';
 
 export interface TenantRealtimeEvent {
   tenantId: string;
@@ -48,6 +49,14 @@ export class RealtimeEventsService {
       tenantId,
       type: 'STOCK_UPDATED',
       productIds,
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  emitStoreSettingsUpdated(tenantId: string): void {
+    this.stream$.next({
+      tenantId,
+      type: 'STORE_SETTINGS_UPDATED',
       timestamp: new Date().toISOString(),
     });
   }

@@ -11,6 +11,7 @@ import { OrdersPageComponent } from './features/orders/orders-page.component';
 import { AccountPageComponent } from './features/account/account-page.component';
 import { CustomerAuthPageComponent } from './features/auth/customer-auth-page.component';
 import { RegisterStorePageComponent } from './features/sell/register-store-page.component';
+import { LegalPageComponent } from './features/legal/legal-page.component';
 
 export const routes: Routes = [
   {
@@ -27,6 +28,8 @@ export const routes: Routes = [
       { path: 'account', component: AccountPageComponent, canActivate: [customerAuthGuard] },
       { path: 'auth', component: CustomerAuthPageComponent },
       { path: 'register-store', component: RegisterStorePageComponent },
+      { path: 'legal', component: LegalPageComponent },
+      { path: 'legal/:section', component: LegalPageComponent },
     ],
   },
   { path: '**', redirectTo: '' },

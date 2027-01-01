@@ -194,3 +194,80 @@ export interface PlatformAnalyticsDto {
     createdAt: string;
   }>;
 }
+
+export interface BusinessCategoryGroup {
+  group: string;
+  options: string[];
+}
+
+export const CUSTOM_BUSINESS_CATEGORY_VALUE = '__OTHER__';
+
+export const BUSINESS_CATEGORY_GROUPS: BusinessCategoryGroup[] = [
+  {
+    group: 'Fashion & Apparel',
+    options: [
+      'Clothing & Apparel Boutique',
+      'Sarees, Silk & Ethnic Wear',
+      'Menswear & Tailoring',
+      'Kids & Baby Wear',
+      'Footwear & Leather Goods',
+      'Jewellery, Watches & Accessories',
+    ],
+  },
+  {
+    group: 'Grocery, Food & Health',
+    options: [
+      'Supermarket & Grocery Store',
+      'Bakery, Sweets & Confectionery',
+      'Organic, Farm Fresh & Dairy',
+      'Pharmacy & Healthcare Store',
+      'Cosmetics, Beauty & Personal Care',
+    ],
+  },
+  {
+    group: 'Automotive, Mobile & Electronics',
+    options: [
+      'Automobile & Spare Parts',
+      'Mobile Phones & Accessories Shop',
+      'Electronics, Computers & Appliances',
+      'Hardware, Tools & Electricals',
+    ],
+  },
+  {
+    group: 'Home, Lifestyle & Specialty',
+    options: [
+      'Furniture & Home Decor',
+      'Kitchenware & Crockery',
+      'Sports, Fitness & Outdoor',
+      'Toys, Games & Gift Shop',
+      'Books & Stationery',
+      'Optical & Eyewear',
+      'Pet Supplies & Care',
+    ],
+  },
+];
+
+export const INDUSTRY_STARTER_CATEGORIES: Record<string, string[]> = {
+  'Clothing & Apparel Boutique': ["Men's Wear", "Women's Wear", 'Ethnic & Festive', 'Kids Wear', 'Accessories'],
+  'Sarees, Silk & Ethnic Wear': ['Silk Sarees', 'Cotton & Handloom', 'Kurtas & Sets', 'Lehengas & Festive', 'Dupattas & Stoles'],
+  'Menswear & Tailoring': ['Shirts', 'Trousers & Chinos', 'Denim & Casuals', 'Ethnic Kurtas', 'Suits & Blazers'],
+  'Kids & Baby Wear': ['Boys Apparel', 'Girls Apparel', 'Infant Essentials', 'Festive Kids Wear', 'Footwear & Accessories'],
+  'Footwear & Leather Goods': ['Casual Shoes', 'Formal Footwear', 'Sandals & Ethnic', 'Handbags & Wallets', 'Belts & Accessories'],
+  'Jewellery, Watches & Accessories': ['Necklaces & Chains', 'Earrings & Bangles', 'Rings & Bracelets', 'Watches', 'Bridal & Festive'],
+  'Supermarket & Grocery Store': ['Staples & Grains', 'Snacks & Beverages', 'Dairy & Bakery', 'Household & Cleaning', 'Personal Care'],
+  'Bakery, Sweets & Confectionery': ['Cakes & Pastries', 'Traditional Sweets', 'Breads & Buns', 'Cookies & Namkeen', 'Gift Hampers'],
+  'Organic, Farm Fresh & Dairy': ['Fresh Vegetables', 'Fresh Fruits', 'Milk & Dairy', 'Organic Pulses & Oils', 'Honey & Spices'],
+  'Pharmacy & Healthcare Store': ['Medicines & OTC', 'Vitamins & Supplements', 'Personal Hygiene', 'Medical Devices', 'Baby & Mom Care'],
+  'Cosmetics, Beauty & Personal Care': ['Skincare', 'Makeup', 'Haircare', 'Fragrances', 'Grooming Essentials'],
+  'Automobile & Spare Parts': ['Engine & Mechanical', 'Brakes & Suspension', 'Electrical & Lighting', 'Oils & Lubricants', 'Body & Accessories'],
+  'Mobile Phones & Accessories Shop': ['Smartphones', 'Cases & Covers', 'Chargers & Cables', 'Audio & Earbuds', 'Screen Guards'],
+  'Electronics, Computers & Appliances': ['Laptops & Desktops', 'Accessories & Peripherals', 'Home Appliances', 'Audio & TV', 'Smart Gadgets'],
+  'Hardware, Tools & Electricals': ['Hand & Power Tools', 'Electrical Switches & Wires', 'Plumbing & Fittings', 'Paints & Adhesives', 'Safety Gear'],
+  'Furniture & Home Decor': ['Living Room', 'Bedroom', 'Lighting & Lamps', 'Wall Art & Decor', 'Furnishings & Rugs'],
+  'Kitchenware & Crockery': ['Cookware', 'Dinnerware & Crockery', 'Storage Containers', 'Kitchen Tools', 'Small Appliances'],
+  'Sports, Fitness & Outdoor': ['Gym & Fitness', 'Cricket & Team Sports', 'Activewear', 'Cycling & Outdoor', 'Supplements & Gear'],
+  'Toys, Games & Gift Shop': ['Educational Toys', 'Board Games', 'Soft Toys', 'Party Supplies', 'Gift Sets'],
+  'Books & Stationery': ['Books & Novels', 'School Supplies', 'Office Stationery', 'Art & Craft', 'Notebooks & Planners'],
+  'Optical & Eyewear': ['Eyeglasses', 'Sunglasses', 'Contact Lenses', 'Computer Glasses', 'Frames & Cases'],
+  'Pet Supplies & Care': ['Dog Food & Treats', 'Cat Food & Litter', 'Grooming & Hygiene', 'Toys & Leashes', 'Beds & Accessories'],
+};

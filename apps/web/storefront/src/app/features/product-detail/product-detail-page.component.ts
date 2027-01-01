@@ -10,10 +10,12 @@ import { StoreContextService } from '../../core/services/store-context.service';
 import { StorefrontApiService } from '../../core/services/storefront-api.service';
 import { StorefrontRealtimeService } from '../../core/services/storefront-realtime.service';
 import {
+  colourHex,
   discountPercent,
   getAvailableStock,
   isProductOutOfStock,
   resolveProductImage,
+  uniqueProductColours,
 } from '../../shared/utils/product-image.util';
 
 @Component({
@@ -41,13 +43,13 @@ import {
           </div>
 
           <div class="info-col">
-            <span class="cat">{{ p.category?.name || 'Collection' }} · SKU {{ p.sku }}</span>
+            <span class="cat">{{ p.category?.name || 'Collection' }} · SKU {{ activeSku(p) }}</span>
             <h1>{{ p.name }}</h1>
 
             <div class="price-box">
-              <span class="now">{{ (p.discountPrice ?? p.sellingPrice) | currency: currency() : 'symbol' : '1.0-0' }}</span>
-              @if (p.discountPrice && p.discountPrice < p.sellingPrice) {
-                <span class="mrp">{{ p.sellingPrice | currency: currency() : 'symbol' : '1.0-0' }}</span>
+              <span class="now">{{ activePrice(p) | currency: currency() : 'symbol' : '1.0-0' }}</span>
+              @if (activeMrp(p) > activePrice(p)) {
+                <span class="mrp">{{ activeMrp(p) | currency: currency() : 'symbol' : '1.0-0' }}</span>
               }
               <span class="tax-note">Inclusive of all taxes</span>
             </div>
@@ -70,10 +72,29 @@ import {
             <p class="desc">{{ p.description || 'Crafted with attention to detail and enduring quality.' }}</p>
 
             @if (p.variants && p.variants.length > 0) {
+              @if (colours(p).length > 0) {
+                <div class="variant-group">
+                  <label>Select Colour @if (selectedColour(p)) { — <strong>{{ selectedColour(p) }}</strong> }</label>
+                  <div class="variant-pills">
+                    @for (col of colours(p); track col) {
+                      <button
+                        type="button"
+                        class="pill colour-pill"
+                        [class.selected]="selectedColour(p)?.toLowerCase() === col.toLowerCase()"
+                        (click)="selectByColour(p, col)"
+                      >
+                        <span class="swatch-dot" [style.background]="swatch(col)"></span>
+                        {{ col }}
+                      </button>
+                    }
+                  </div>
+                </div>
+              }
+
               <div class="variant-group">
-                <label>Select Size / Variant</label>
+                <label>Select Size / Option</label>
                 <div class="variant-pills">
-                  @for (v of p.variants; track v.id) {
+                  @for (v of visibleVariants(p); track v.id) {
                     <button
                       type="button"
                       class="pill"
@@ -81,6 +102,9 @@ import {
                       [class.oos-variant]="variantStock(p, v.id) <= 0"
                       (click)="selectVariant(p, v.id)"
                     >
+                      @if (v.colour && colours(p).length <= 1) {
+                        <span class="swatch-dot" [style.background]="swatch(v.colour)"></span>
+                      }
                       {{ v.size || v.colour || v.sku }}
                       @if (variantStock(p, v.id) <= 0) { (Sold Out) }
                     </button>
@@ -195,8 +219,9 @@ import {
       .variant-group { margin-bottom: 20px; }
       .variant-group label, .qty-row label { display: block; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: #475569; margin-bottom: 8px; }
       .variant-pills { display: flex; gap: 10px; flex-wrap: wrap; }
-      .pill { min-width: 52px; padding: 10px 16px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; font-weight: 600; cursor: pointer; }
+      .pill { display: inline-flex; align-items: center; gap: 7px; min-width: 52px; padding: 10px 16px; border-radius: 10px; border: 1.5px solid #cbd5e1; background: #ffffff; font-weight: 600; cursor: pointer; }
       .pill.selected { background: var(--pvx-primary); color: #ffffff; border-color: var(--pvx-primary); }
+      .swatch-dot { width: 13px; height: 13px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.25); display: inline-block; flex-shrink: 0; }
       .qty-row { margin-bottom: 24px; }
       .stepper { display: inline-flex; align-items: center; border: 1.5px solid #cbd5e1; border-radius: 10px; background: #ffffff; }
       .stepper button { width: 38px; height: 38px; border: none; background: transparent; font-size: 18px; cursor: pointer; }
@@ -239,7 +264,48 @@ export class ProductDetailPageComponent implements OnInit, OnDestroy {
     return resolveProductImage(p);
   }
   savings(p: any): number {
-    return discountPercent(p.sellingPrice, p.discountPrice);
+    return discountPercent(this.activeMrp(p), this.activePrice(p));
+  }
+  activeVariant(p: any): any | null {
+    if (!this.selectedVariantId || !Array.isArray(p?.variants)) return null;
+    return p.variants.find((v: any) => v.id === this.selectedVariantId) || null;
+  }
+  activeSku(p: any): string {
+    return this.activeVariant(p)?.sku || p?.sku || '';
+  }
+  activePrice(p: any): number {
+    const v = this.activeVariant(p);
+    if (v) return Number(v.discountPrice ?? v.sellingPrice ?? p?.discountPrice ?? p?.sellingPrice ?? 0);
+    return Number(p?.discountPrice ?? p?.sellingPrice ?? 0);
+  }
+  activeMrp(p: any): number {
+    const v = this.activeVariant(p);
+    if (v) return Number(v.sellingPrice ?? p?.sellingPrice ?? 0);
+    return Number(p?.sellingPrice ?? 0);
+  }
+  colours(p: any): string[] {
+    return uniqueProductColours(p);
+  }
+  swatch(c?: string): string {
+    return colourHex(c);
+  }
+  selectedColour(p: any): string | null {
+    const v = p?.variants?.find((item: any) => item.id === this.selectedVariantId);
+    return v?.colour || null;
+  }
+  visibleVariants(p: any): any[] {
+    const all = Array.isArray(p?.variants) ? p.variants : [];
+    const activeCol = this.selectedColour(p)?.toLowerCase();
+    if (!activeCol || this.colours(p).length <= 1) return all;
+    const matched = all.filter((v: any) => (v.colour || '').toLowerCase() === activeCol);
+    return matched.length ? matched : all;
+  }
+  selectByColour(p: any, col: string): void {
+    const matched = (p?.variants || []).filter(
+      (v: any) => (v.colour || '').toLowerCase() === col.toLowerCase(),
+    );
+    const preferred = matched.find((v: any) => getAvailableStock(p, v.id) > 0) || matched[0];
+    if (preferred) this.selectVariant(p, preferred.id);
   }
   variantStock(p: any, variantId: string): number {
     return getAvailableStock(p, variantId);

@@ -1,4 +1,4 @@
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpEvent, HttpParams, HttpRequest } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { ApiSuccessResponse, PaginatedResult } from '@pivexa/api-contracts';
@@ -25,8 +25,8 @@ export class TenantAdminApiService {
     return this.http.delete<ApiSuccessResponse<any>>(`${this.base}/categories/${id}`).pipe(map((r) => r.data));
   }
 
-  listProducts(search = ''): Observable<PaginatedResult<any>> {
-    let params = new HttpParams().set('page', '1').set('limit', '50');
+  listProducts(search = '', page = 1, limit = 12): Observable<PaginatedResult<any>> {
+    let params = new HttpParams().set('page', String(page)).set('limit', String(limit));
     if (search) params = params.set('search', search);
     return this.http
       .get<ApiSuccessResponse<PaginatedResult<any>>>(`${this.base}/products`, { params })
@@ -51,6 +51,18 @@ export class TenantAdminApiService {
     return this.http.post<ApiSuccessResponse<any>>(`${this.base}/files/upload`, payload).pipe(map((r) => r.data));
   }
 
+  uploadBannerMedia(file: File, purpose = 'store_banner'): Observable<HttpEvent<ApiSuccessResponse<any>>> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    const req = new HttpRequest(
+      'POST',
+      `${this.base}/files/upload-media?purpose=${encodeURIComponent(purpose)}`,
+      formData,
+      { reportProgress: true },
+    );
+    return this.http.request<ApiSuccessResponse<any>>(req);
+  }
+
   attachProductImage(productId: string, payload: { fileAssetId: string; altText?: string; isPrimary?: boolean }): Observable<any> {
     return this.http
       .post<ApiSuccessResponse<any>>(`${this.base}/products/${productId}/images`, payload)
@@ -65,13 +77,42 @@ export class TenantAdminApiService {
     return this.http.get<ApiSuccessResponse<any[]>>(`${this.base}/inventory`).pipe(map((r) => r.data));
   }
 
+  listInventoryPaginated(
+    page = 1,
+    limit = 15,
+    search = '',
+    lowStockOnly = false,
+  ): Observable<PaginatedResult<any>> {
+    let params = new HttpParams().set('page', String(page)).set('limit', String(limit));
+    if (search) params = params.set('search', search);
+    if (lowStockOnly) params = params.set('lowStockOnly', 'true');
+    return this.http
+      .get<ApiSuccessResponse<PaginatedResult<any>>>(`${this.base}/inventory/paginated`, { params })
+      .pipe(map((r) => r.data));
+  }
+
   adjustStock(payload: Record<string, unknown>): Observable<any> {
     return this.http.post<ApiSuccessResponse<any>>(`${this.base}/inventory/adjust`, payload).pipe(map((r) => r.data));
   }
 
-  listOrders(orderStatus = ''): Observable<PaginatedResult<any>> {
-    let params = new HttpParams().set('page', '1').set('limit', '50');
-    if (orderStatus) params = params.set('orderStatus', orderStatus);
+  listOrders(
+    optsOrStatus:
+      | string
+      | {
+          orderStatus?: string;
+          channel?: 'ONLINE' | 'OFFLINE';
+          search?: string;
+          page?: number;
+          limit?: number;
+        } = '',
+  ): Observable<PaginatedResult<any>> {
+    const opts = typeof optsOrStatus === 'string' ? { orderStatus: optsOrStatus } : optsOrStatus;
+    let params = new HttpParams()
+      .set('page', String(opts.page ?? 1))
+      .set('limit', String(opts.limit ?? 15));
+    if (opts.orderStatus) params = params.set('orderStatus', opts.orderStatus);
+    if (opts.channel) params = params.set('channel', opts.channel);
+    if (opts.search) params = params.set('search', opts.search);
     return this.http
       .get<ApiSuccessResponse<PaginatedResult<any>>>(`${this.base}/orders`, { params })
       .pipe(map((r) => r.data));
@@ -96,7 +137,7 @@ export class TenantAdminApiService {
   }
 
   createPosSale(payload: {
-    items: Array<{ productId: string; variantId?: string; quantity: number }>;
+    items: Array<{ productId: string; variantId?: string; quantity: number; unitPriceOverride?: number }>;
     customerName?: string;
     customerPhone?: string;
     customerEmail?: string;
@@ -117,8 +158,8 @@ export class TenantAdminApiService {
       .pipe(map((r) => r.data));
   }
 
-  listCustomers(search = ''): Observable<PaginatedResult<any>> {
-    let params = new HttpParams().set('page', '1').set('limit', '50');
+  listCustomers(search = '', page = 1, limit = 15): Observable<PaginatedResult<any>> {
+    let params = new HttpParams().set('page', String(page)).set('limit', String(limit));
     if (search) params = params.set('search', search);
     return this.http
       .get<ApiSuccessResponse<PaginatedResult<any>>>(`${this.base}/customers`, { params })
@@ -167,10 +208,16 @@ export class TenantAdminApiService {
     return this.http.get<ApiSuccessResponse<any>>(`${this.base}/subscriptions/current`).pipe(map((r) => r.data));
   }
 
-  getSalesReport(from?: string, to?: string, format?: string): Observable<any> {
+  getSalesReport(
+    from?: string,
+    to?: string,
+    format?: string,
+    channel?: 'ONLINE' | 'STORE',
+  ): Observable<any> {
     let params = new HttpParams();
     if (from) params = params.set('from', from);
     if (to) params = params.set('to', to);
+    if (channel) params = params.set('channel', channel);
     if (format) params = params.set('format', format);
     return this.http
       .get<ApiSuccessResponse<any>>(`${this.base}/reports/sales`, { params })
@@ -201,12 +248,43 @@ export class TenantAdminApiService {
       .pipe(map((r) => r.data));
   }
 
+  getBatchQrLabels(items: Array<{ qrId: string; copies?: number }>, format = 'A4_SHEET'): Observable<any> {
+    return this.http
+      .post<ApiSuccessResponse<any>>(`${this.base}/qr/labels/batch`, { items, format })
+      .pipe(map((r) => r.data));
+  }
+
+  deleteQrCode(qrId: string): Observable<any> {
+    return this.http.delete<ApiSuccessResponse<any>>(`${this.base}/qr/${qrId}`).pipe(map((r) => r.data));
+  }
+
   getAiUsage(): Observable<any> {
     return this.http.get<ApiSuccessResponse<any>>(`${this.base}/ai-visualisation/usage`).pipe(map((r) => r.data));
   }
 
   listAiJobs(): Observable<any[]> {
     return this.http.get<ApiSuccessResponse<any[]>>(`${this.base}/ai-visualisation/jobs`).pipe(map((r) => r.data));
+  }
+
+  createAiJob(payload: {
+    garmentAssetId: string;
+    referenceAssetId?: string;
+    productId?: string;
+    prompt: string;
+    consentAccepted: boolean;
+  }): Observable<any> {
+    return this.http
+      .post<ApiSuccessResponse<any>>(`${this.base}/ai-visualisation/jobs`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  attachAiOutputToProduct(jobId: string, productId: string, isPrimary = true): Observable<any> {
+    return this.http
+      .post<ApiSuccessResponse<any>>(`${this.base}/ai-visualisation/jobs/${jobId}/attach-to-product`, {
+        productId,
+        isPrimary,
+      })
+      .pipe(map((r) => r.data));
   }
 
   generateInstagramCopy(payload: Record<string, unknown>): Observable<any> {

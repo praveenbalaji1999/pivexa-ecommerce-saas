@@ -45,12 +45,19 @@ import { TenantAuthService } from '../core/services/tenant-auth.service';
         </div>
 
         <div class="nav-section">
-          <span class="nav-label">GROWTH & OPERATIONS</span>
+          <span class="nav-label">ANALYTICS &amp; REPORTS</span>
           <nav class="nav">
-            <a routerLink="/growth" routerLinkActive="active">QR, AI & Instagram</a>
-            <a routerLink="/reports" routerLinkActive="active">Analytics & Reports</a>
-            <a routerLink="/staff" routerLinkActive="active">Staff & Permissions</a>
-            <a routerLink="/settings" routerLinkActive="active">Store, Payments & Plan</a>
+            <a routerLink="/reports/online" routerLinkActive="active">🌐 Online Reports</a>
+            <a routerLink="/reports/store" routerLinkActive="active">🏪 Store Reports</a>
+          </nav>
+        </div>
+
+        <div class="nav-section">
+          <span class="nav-label">GROWTH &amp; OPERATIONS</span>
+          <nav class="nav">
+            <a routerLink="/growth" routerLinkActive="active">QR, AI &amp; Instagram</a>
+            <a routerLink="/staff" routerLinkActive="active">Staff &amp; Permissions</a>
+            <a routerLink="/settings" routerLinkActive="active">Store, Payments &amp; Plan</a>
           </nav>
         </div>
 

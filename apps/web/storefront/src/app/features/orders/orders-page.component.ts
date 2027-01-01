@@ -1,14 +1,16 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { StoreContextService } from '../../core/services/store-context.service';
 import { StorefrontApiService } from '../../core/services/storefront-api.service';
+import { StorefrontPaginationComponent } from '../../shared/components/pagination.component';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
+import { resolveProductImage } from '../../shared/utils/product-image.util';
 
 @Component({
   selector: 'pvx-sf-orders',
   standalone: true,
-  imports: [CurrencyPipe, DatePipe, RouterLink, StatusPillComponent],
+  imports: [CurrencyPipe, DatePipe, RouterLink, StatusPillComponent, StorefrontPaginationComponent],
   template: `
     <div class="container">
       <div class="no-print">
@@ -72,7 +74,7 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
         </div>
       } @else {
         <div class="no-print">
-          @for (o of orders(); track o.id) {
+          @for (o of pagedOrders(); track o.id) {
             <article class="order-card">
               <div class="top">
                 <div>
@@ -101,7 +103,10 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
                 <div class="items-list">
                   @for (i of o.items; track i.id) {
                     <div class="item-row">
-                      <span>{{ i.productNameSnapshot }} × {{ i.quantity }}</span>
+                      <div class="item-left">
+                        <img [src]="img(i.product)" [alt]="i.productNameSnapshot" class="ord-thumb" />
+                        <span>{{ i.productNameSnapshot }} × {{ i.quantity }}</span>
+                      </div>
                       <strong>{{ i.totalAmount | currency: o.currency : 'symbol' : '1.0-2' }}</strong>
                     </div>
                   }
@@ -124,6 +129,16 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
               </div>
             </article>
           }
+          <pvx-sf-pagination
+            label="orders"
+            [pageSizes]="[5, 10, 20]"
+            [page]="page()"
+            [limit]="limit()"
+            [total]="orders().length"
+            [totalPages]="totalPages()"
+            (pageChange)="onPageChange($event)"
+            (limitChange)="onLimitChange($event)"
+          />
         </div>
       }
     </div>
@@ -146,7 +161,9 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
       .step { text-align: center; padding: 8px; border-radius: 8px; background: #f1f5f9; color: #94a3b8; font-size: 12px; font-weight: 700; }
       .step.done { background: #dcfce7; color: #166534; }
       .items-list { background: #fafaf9; border: 1px solid var(--pvx-border); border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
-      .item-row { display: flex; justify-content: space-between; }
+      .item-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+      .item-left { display: flex; align-items: center; gap: 10px; }
+      .ord-thumb { width: 38px; height: 46px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; flex-shrink: 0; }
       .bottom { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; font-size: 14px; }
       .track { font-size: 12px; color: #475569; }
       .order-actions { display: flex; gap: 8px; }
@@ -175,10 +192,21 @@ export class OrdersPageComponent implements OnInit {
   private readonly api = inject(StorefrontApiService);
 
   readonly orders = signal<any[]>([]);
+  readonly page = signal(1);
+  readonly limit = signal(5);
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.orders().length / this.limit())));
+  readonly pagedOrders = computed(() => {
+    const start = (this.page() - 1) * this.limit();
+    return this.orders().slice(start, start + this.limit());
+  });
   readonly invoiceOrder = signal<any | null>(null);
   readonly cancellingId = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly error = signal<string | null>(null);
+
+  img(p: any): string {
+    return resolveProductImage(p);
+  }
 
   ngOnInit(): void {
     this.load();
@@ -186,6 +214,16 @@ export class OrdersPageComponent implements OnInit {
 
   load(): void {
     this.api.listMyOrders().subscribe({ next: (list) => this.orders.set(list), error: () => {} });
+  }
+
+  onPageChange(p: number): void {
+    this.page.set(p);
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  onLimitChange(l: number): void {
+    this.limit.set(l);
+    this.page.set(1);
   }
 
   canCancel(status: string): boolean {

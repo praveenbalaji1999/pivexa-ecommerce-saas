@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -7,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import * as crypto from 'node:crypto';
 import * as QRCode from 'qrcode';
 import { PrismaService } from '../../database/prisma.service';
-import { GenerateProductQrDto, QrLabelFormat } from './dto/qr.dto';
+import { BatchPrintQrLabelsDto, GenerateProductQrDto, QrLabelFormat } from './dto/qr.dto';
 
 const LABEL_DIMENSIONS_MM: Record<QrLabelFormat, { w: number; h: number; label: string; printerType: string }> = {
   SMALL_38X25: { w: 38, h: 25, label: 'Small Thermal Sticker (38 × 25 mm)', printerType: 'Thermal Roll / Barcode Sticker' },
@@ -25,6 +26,25 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
 };
 
 const ACTIVE_STORE_STATUSES = new Set(['TRIAL', 'ACTIVE', 'GRACE_PERIOD']);
+
+interface PreparedLabelCard {
+  storeName: string;
+  primaryColor: string;
+  secondaryColor: string;
+  supportPhone: string;
+  categoryName: string | null;
+  productName: string;
+  sku: string;
+  barcode: string | null;
+  variantParts: string[];
+  formattedFinalPrice: string;
+  formattedMrp: string | null;
+  savingsPct: number;
+  taxRate: number;
+  token: string;
+  scanUrl: string;
+  svg: string;
+}
 
 @Injectable()
 export class QrService {
@@ -138,6 +158,18 @@ export class QrService {
     };
   }
 
+  async deleteQrCode(tenantId: string, qrId: string) {
+    const existing = await this.prisma.productQrCode.findFirst({
+      where: { id: qrId, tenantId },
+      select: { id: true, qrCodeToken: true },
+    });
+    if (!existing) {
+      throw new NotFoundException({ code: 'QR_NOT_FOUND', message: 'QR code not found for this tenant.' });
+    }
+    await this.prisma.productQrCode.delete({ where: { id: existing.id } });
+    return { deleted: true, id: existing.id, qrCodeToken: existing.qrCodeToken };
+  }
+
   async getPrintableLabel(
     tenantId: string,
     tenantSlug: string,
@@ -147,55 +179,7 @@ export class QrService {
   ) {
     const qr = await this.prisma.productQrCode.findFirst({
       where: { id: qrId, tenantId },
-      include: {
-        tenant: {
-          select: {
-            businessName: true,
-            slug: true,
-            phone: true,
-            storeSetting: {
-              select: {
-                storeName: true,
-                tagline: true,
-                primaryColor: true,
-                secondaryColor: true,
-                currency: true,
-                supportPhone: true,
-              },
-            },
-            domains: {
-              where: { isPrimary: true, verifiedAt: { not: null } },
-              select: { domain: true },
-              take: 1,
-            },
-          },
-        },
-        product: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            sku: true,
-            barcode: true,
-            sellingPrice: true,
-            discountPrice: true,
-            taxRate: true,
-            category: { select: { name: true } },
-          },
-        },
-        variant: {
-          select: {
-            id: true,
-            sku: true,
-            barcode: true,
-            size: true,
-            colour: true,
-            material: true,
-            sellingPrice: true,
-            discountPrice: true,
-          },
-        },
-      },
+      include: this.labelInclude(),
     });
     if (!qr) {
       throw new NotFoundException({ code: 'QR_NOT_FOUND', message: 'QR code not found for this tenant.' });
@@ -206,51 +190,24 @@ export class QrService {
     const defaultCopies = format === 'A4_SHEET' ? 21 : 1;
     const copies = Math.min(Math.max(copiesOverride ?? defaultCopies, 1), 42);
 
-    const primaryDomain = qr.tenant.domains?.[0]?.domain;
-    const scanUrl = this.buildScanUrl(tenantSlug, qr.qrCodeToken, primaryDomain);
-    const svg = await this.renderScannableQrSvg(scanUrl);
-
-    const storeName = qr.tenant.storeSetting?.storeName || qr.tenant.businessName;
-    const primaryColor = this.sanitizeColor(qr.tenant.storeSetting?.primaryColor, '#0F172A');
-    const secondaryColor = this.sanitizeColor(qr.tenant.storeSetting?.secondaryColor, '#2563EB');
-    const currency = (qr.tenant.storeSetting?.currency || 'INR').toUpperCase();
-    const supportPhone = qr.tenant.storeSetting?.supportPhone || qr.tenant.phone || '';
-
-    const sku = qr.variant?.sku || qr.product.sku;
-    const barcode = qr.variant?.barcode || qr.product.barcode || null;
-    const mrp = Number(qr.variant?.sellingPrice ?? qr.product.sellingPrice ?? 0);
-    const rawDiscount = qr.variant?.discountPrice ?? qr.product.discountPrice;
-    const discountPrice = rawDiscount !== null && rawDiscount !== undefined ? Number(rawDiscount) : null;
-    const hasDiscount = discountPrice !== null && discountPrice > 0 && discountPrice < mrp;
-    const finalPrice = hasDiscount ? discountPrice : mrp;
-    const savingsPct = hasDiscount && mrp > 0 ? Math.round(((mrp - finalPrice) / mrp) * 100) : 0;
-
-    const variantParts = [
-      qr.variant?.size ? `Size: ${qr.variant.size}` : null,
-      qr.variant?.colour ? `Color: ${qr.variant.colour}` : null,
-      qr.variant?.material ? qr.variant.material : null,
-    ].filter((v): v is string => Boolean(v));
+    const prepared = await this.prepareLabelCard(qr, tenantSlug);
+    const pngDataUrl = await this.renderScannableQrPng(prepared.card.scanUrl);
+    const cards = Array.from({ length: copies }, () => prepared.card);
 
     const printableHtml = this.buildPrintableDocument({
       format,
       dims,
-      copies,
-      storeName,
-      primaryColor,
-      secondaryColor,
-      supportPhone,
-      categoryName: qr.product.category?.name || null,
-      productName: qr.product.name,
-      sku,
-      barcode,
-      variantParts,
-      formattedFinalPrice: this.formatMoney(finalPrice, currency),
-      formattedMrp: hasDiscount ? this.formatMoney(mrp, currency) : null,
-      savingsPct,
-      taxRate: Number(qr.product.taxRate ?? 0),
-      token: qr.qrCodeToken,
-      scanUrl,
-      svg,
+      cards,
+      documentTitle: `Printable QR Label — ${prepared.card.productName} (${prepared.card.sku})`,
+      primaryColor: prepared.card.primaryColor,
+      secondaryColor: prepared.card.secondaryColor,
+      singleDownload: {
+        svg: prepared.card.svg,
+        pngDataUrl,
+        scanUrl: prepared.card.scanUrl,
+        safeFileSlug: prepared.card.sku.replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase() || 'product-qr',
+        summaryHtml: `<strong>${this.escapeXml(prepared.card.storeName)}</strong> · ${this.escapeXml(prepared.card.productName)}<br/>${this.escapeXml(prepared.card.formattedFinalPrice)}${prepared.card.formattedMrp ? ` (MRP ${this.escapeXml(prepared.card.formattedMrp)})` : ''} · SKU <code>${this.escapeXml(prepared.card.sku)}</code>${prepared.card.variantParts.length ? `<br/>${this.escapeXml(prepared.card.variantParts.join(' · '))}` : ''}`,
+      },
     });
 
     return {
@@ -263,20 +220,78 @@ export class QrService {
         printerType: dims.printerType,
         copies,
       },
-      labelDetails: {
-        storeName,
-        productName: qr.product.name,
-        category: qr.product.category?.name || null,
-        sku,
-        barcode,
-        variant: variantParts.join(' · ') || null,
-        currency,
-        mrp,
-        sellingPrice: finalPrice,
-        discountPercent: savingsPct,
+      labelDetails: prepared.details,
+      scanUrl: prepared.card.scanUrl,
+      svgMarkup: prepared.card.svg,
+      pngDataUrl,
+      printableHtml,
+    };
+  }
+
+  async getBatchPrintableLabels(tenantId: string, tenantSlug: string, dto: BatchPrintQrLabelsDto) {
+    const requestedIds = Array.from(new Set(dto.items.map((i) => i.qrId)));
+    const rows = await this.prisma.productQrCode.findMany({
+      where: { tenantId, id: { in: requestedIds } },
+      include: this.labelInclude(),
+    });
+
+    if (rows.length === 0) {
+      throw new NotFoundException({ code: 'QR_NOT_FOUND', message: 'No matching QR codes found for this tenant.' });
+    }
+
+    const rowMap = new Map(rows.map((r) => [r.id, r]));
+    const format: QrLabelFormat = dto.format || 'A4_SHEET';
+    const dims = LABEL_DIMENSIONS_MM[format] || LABEL_DIMENSIONS_MM.A4_SHEET;
+
+    const preparedCache = new Map<string, PreparedLabelCard>();
+    const cards: PreparedLabelCard[] = [];
+
+    for (const item of dto.items) {
+      const row = rowMap.get(item.qrId);
+      if (!row) continue;
+      let card = preparedCache.get(row.id);
+      if (!card) {
+        const prepared = await this.prepareLabelCard(row, tenantSlug);
+        card = prepared.card;
+        preparedCache.set(row.id, card);
+      }
+      const copies = Math.min(Math.max(item.copies ?? 1, 1), 42);
+      for (let c = 0; c < copies; c += 1) {
+        if (cards.length >= 84) break;
+        cards.push(card);
+      }
+    }
+
+    if (cards.length === 0) {
+      throw new BadRequestException({ code: 'EMPTY_BATCH', message: 'Select at least one valid QR code to print.' });
+    }
+
+    const first = cards[0];
+    const uniqueSkus = Array.from(new Set(cards.map((c) => c.sku)));
+    const printableHtml = this.buildPrintableDocument({
+      format,
+      dims,
+      cards,
+      documentTitle: `Batch QR Print Sheet (${cards.length} Labels · ${uniqueSkus.length} Products)`,
+      primaryColor: first.primaryColor,
+      secondaryColor: first.secondaryColor,
+      batchSummary: {
+        storeName: first.storeName,
+        productCount: uniqueSkus.length,
+        skusPreview: uniqueSkus.slice(0, 6).join(', ') + (uniqueSkus.length > 6 ? ` +${uniqueSkus.length - 6} more` : ''),
       },
-      scanUrl,
-      svgMarkup: svg,
+    });
+
+    return {
+      labelFormat: format,
+      dimensionsMm: { w: dims.w, h: dims.h },
+      labelMeta: {
+        title: dims.label,
+        printerType: dims.printerType,
+        copies: cards.length,
+        distinctProducts: uniqueSkus.length,
+      },
+      totalLabels: cards.length,
       printableHtml,
     };
   }
@@ -445,6 +460,119 @@ export class QrService {
     };
   }
 
+  private labelInclude() {
+    return {
+      tenant: {
+        select: {
+          businessName: true,
+          slug: true,
+          phone: true,
+          storeSetting: {
+            select: {
+              storeName: true,
+              tagline: true,
+              primaryColor: true,
+              secondaryColor: true,
+              currency: true,
+              supportPhone: true,
+            },
+          },
+          domains: {
+            where: { isPrimary: true, verifiedAt: { not: null } },
+            select: { domain: true },
+            take: 1,
+          },
+        },
+      },
+      product: {
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          sku: true,
+          barcode: true,
+          sellingPrice: true,
+          discountPrice: true,
+          taxRate: true,
+          category: { select: { name: true } },
+        },
+      },
+      variant: {
+        select: {
+          id: true,
+          sku: true,
+          barcode: true,
+          size: true,
+          colour: true,
+          material: true,
+          sellingPrice: true,
+          discountPrice: true,
+        },
+      },
+    } as const;
+  }
+
+  private async prepareLabelCard(qr: any, tenantSlug: string) {
+    const primaryDomain = qr.tenant.domains?.[0]?.domain;
+    const scanUrl = this.buildScanUrl(tenantSlug, qr.qrCodeToken, primaryDomain);
+    const svg = await this.renderScannableQrSvg(scanUrl);
+
+    const storeName = qr.tenant.storeSetting?.storeName || qr.tenant.businessName;
+    const primaryColor = this.sanitizeColor(qr.tenant.storeSetting?.primaryColor, '#0F172A');
+    const secondaryColor = this.sanitizeColor(qr.tenant.storeSetting?.secondaryColor, '#2563EB');
+    const currency = (qr.tenant.storeSetting?.currency || 'INR').toUpperCase();
+    const supportPhone = qr.tenant.storeSetting?.supportPhone || qr.tenant.phone || '';
+
+    const sku = qr.variant?.sku || qr.product.sku;
+    const barcode = qr.variant?.barcode || qr.product.barcode || null;
+    const mrp = Number(qr.variant?.sellingPrice ?? qr.product.sellingPrice ?? 0);
+    const rawDiscount = qr.variant?.discountPrice ?? qr.product.discountPrice;
+    const discountPrice = rawDiscount !== null && rawDiscount !== undefined ? Number(rawDiscount) : null;
+    const hasDiscount = discountPrice !== null && discountPrice > 0 && discountPrice < mrp;
+    const finalPrice = hasDiscount ? discountPrice : mrp;
+    const savingsPct = hasDiscount && mrp > 0 ? Math.round(((mrp - finalPrice) / mrp) * 100) : 0;
+
+    const variantParts = [
+      qr.variant?.size ? `Size: ${qr.variant.size}` : null,
+      qr.variant?.colour ? `Color: ${qr.variant.colour}` : null,
+      qr.variant?.material ? qr.variant.material : null,
+    ].filter((v): v is string => Boolean(v));
+
+    const card: PreparedLabelCard = {
+      storeName,
+      primaryColor,
+      secondaryColor,
+      supportPhone,
+      categoryName: qr.product.category?.name || null,
+      productName: qr.product.name,
+      sku,
+      barcode,
+      variantParts,
+      formattedFinalPrice: this.formatMoney(finalPrice, currency),
+      formattedMrp: hasDiscount ? this.formatMoney(mrp, currency) : null,
+      savingsPct,
+      taxRate: Number(qr.product.taxRate ?? 0),
+      token: qr.qrCodeToken,
+      scanUrl,
+      svg,
+    };
+
+    const details = {
+      storeName,
+      productName: qr.product.name,
+      category: qr.product.category?.name || null,
+      sku,
+      barcode,
+      variant: variantParts.join(' · ') || null,
+      currency,
+      mrp,
+      sellingPrice: finalPrice,
+      discountPercent: savingsPct,
+    };
+
+    return { card, details };
+  }
+
   private buildScanUrl(tenantSlug: string, token: string, primaryDomain?: string): string {
     const nodeEnv = this.configService.get<string>('nodeEnv', 'development');
     const baseDomain = this.configService.get<string>('platformBaseDomain', 'pivexa.local');
@@ -459,10 +587,6 @@ export class QrService {
     return `https://${host}/qr/${encodeURIComponent(token)}`;
   }
 
-  /**
-   * Generates a real, ISO/IEC 18004 standard scannable vector SVG QR code
-   * readable by all iOS, Android, and dedicated barcode/QR scanners.
-   */
   private async renderScannableQrSvg(payload: string): Promise<string> {
     const svg = await QRCode.toString(payload, {
       type: 'svg',
@@ -476,159 +600,148 @@ export class QrService {
     return svg.replace('<svg ', '<svg class="qr-svg" role="img" aria-label="Scannable Product QR Code" ');
   }
 
-  private buildPrintableDocument(params: {
-    format: QrLabelFormat;
-    dims: { w: number; h: number; label: string; printerType: string };
-    copies: number;
-    storeName: string;
-    primaryColor: string;
-    secondaryColor: string;
-    supportPhone: string;
-    categoryName: string | null;
-    productName: string;
-    sku: string;
-    barcode: string | null;
-    variantParts: string[];
-    formattedFinalPrice: string;
-    formattedMrp: string | null;
-    savingsPct: number;
-    taxRate: number;
-    token: string;
-    scanUrl: string;
-    svg: string;
-  }): string {
-    const {
-      format,
-      dims,
-      copies,
-      storeName,
-      primaryColor,
-      secondaryColor,
-      supportPhone,
-      categoryName,
-      productName,
-      sku,
-      barcode,
-      variantParts,
-      formattedFinalPrice,
-      formattedMrp,
-      savingsPct,
-      taxRate,
-      token,
-      scanUrl,
-      svg,
-    } = params;
+  private async renderScannableQrPng(payload: string): Promise<string> {
+    return QRCode.toDataURL(payload, {
+      errorCorrectionLevel: 'M',
+      margin: 2,
+      width: 600,
+      color: {
+        dark: '#0f172a',
+        light: '#ffffff',
+      },
+    });
+  }
 
-    const eStore = this.escapeXml(storeName);
-    const eProduct = this.escapeXml(productName);
-    const eSku = this.escapeXml(sku);
-    const eBarcode = barcode ? this.escapeXml(barcode) : '';
-    const eCategory = categoryName ? this.escapeXml(categoryName) : '';
-    const eVariant = this.escapeXml(variantParts.join(' · '));
-    const ePhone = this.escapeXml(supportPhone);
-    const ePrice = this.escapeXml(formattedFinalPrice);
-    const eMrp = formattedMrp ? this.escapeXml(formattedMrp) : '';
-    const eTokenShort = this.escapeXml(token.slice(-10).toUpperCase());
-    const eScanUrl = this.escapeXml(scanUrl);
-    const taxNote = taxRate > 0 ? `Incl. ${taxRate}% GST` : 'Incl. of all taxes';
+  private renderCardHtml(format: QrLabelFormat, card: PreparedLabelCard): string {
+    const eStore = this.escapeXml(card.storeName);
+    const eProduct = this.escapeXml(card.productName);
+    const eSku = this.escapeXml(card.sku);
+    const eBarcode = card.barcode ? this.escapeXml(card.barcode) : '';
+    const eCategory = card.categoryName ? this.escapeXml(card.categoryName) : '';
+    const eVariant = this.escapeXml(card.variantParts.join(' · '));
+    const ePhone = this.escapeXml(card.supportPhone);
+    const ePrice = this.escapeXml(card.formattedFinalPrice);
+    const eMrp = card.formattedMrp ? this.escapeXml(card.formattedMrp) : '';
+    const eTokenShort = this.escapeXml(card.token.slice(-10).toUpperCase());
+    const taxNote = card.taxRate > 0 ? `Incl. ${card.taxRate}% GST` : 'Incl. of all taxes';
 
-    const renderSingleCard = (): string => {
-      if (format === 'SMALL_38X25') {
-        return `<article class="label-card small">
-          <div class="qr-box">${svg}</div>
-          <div class="info">
-            <div class="brand-mini">${eStore}</div>
-            <div class="prod-name">${eProduct}</div>
-            ${eVariant ? `<div class="variant-mini">${eVariant}</div>` : ''}
-            <div class="price-row">
-              <span class="price-now">${ePrice}</span>
-              ${eMrp ? `<span class="price-mrp">${eMrp}</span>` : ''}
-            </div>
-            <div class="sku-mini">SKU: ${eSku}</div>
-          </div>
-        </article>`;
-      }
-
-      if (format === 'LARGE_75X50') {
-        return `<article class="label-card large">
-          <header class="tag-header">
-            <span class="brand-title">${eStore}</span>
-            ${eCategory ? `<span class="cat-pill">${eCategory}</span>` : `<span class="cat-pill">AUTHENTIC TAG</span>`}
-          </header>
-          <div class="tag-body">
-            <div class="qr-col">
-              <div class="qr-frame">${svg}</div>
-              <div class="scan-cta">SCAN TO VIEW &amp; BUY</div>
-            </div>
-            <div class="details-col">
-              <div class="prod-name">${eProduct}</div>
-              ${
-                variantParts.length > 0
-                  ? `<div class="chips">${variantParts.map((p) => `<span class="chip">${this.escapeXml(p)}</span>`).join('')}</div>`
-                  : ''
-              }
-              <div class="price-block">
-                <div class="price-main">
-                  <span class="price-now">${ePrice}</span>
-                  ${eMrp ? `<span class="price-mrp">${eMrp}</span>` : ''}
-                  ${savingsPct > 0 ? `<span class="off-badge">${savingsPct}% OFF</span>` : ''}
-                </div>
-                <div class="tax-note">${taxNote}</div>
-              </div>
-              <div class="meta-grid">
-                <div><strong>SKU:</strong> ${eSku}</div>
-                ${eBarcode ? `<div><strong>BARCODE:</strong> ${eBarcode}</div>` : ''}
-              </div>
-            </div>
-          </div>
-          <footer class="tag-footer">
-            <span>ID #${eTokenShort}</span>
-            <span>${ePhone ? `Support: ${ePhone}` : 'Verified Store Product'}</span>
-          </footer>
-        </article>`;
-      }
-
-      // MEDIUM_50X25 & individual cells inside A4_SHEET
-      return `<article class="label-card medium">
-        <div class="accent-bar"></div>
-        <div class="qr-box">${svg}</div>
+    if (format === 'SMALL_38X25') {
+      return `<article class="label-card small">
+        <div class="qr-box">${card.svg}</div>
         <div class="info">
-          <div class="top-row">
-            <span class="brand-name">${eStore}</span>
-            ${savingsPct > 0 ? `<span class="off-mini">-${savingsPct}%</span>` : ''}
-          </div>
+          <div class="brand-mini">${eStore}</div>
           <div class="prod-name">${eProduct}</div>
-          ${eVariant ? `<div class="variant-line">${eVariant}</div>` : ''}
+          ${eVariant ? `<div class="variant-mini">${eVariant}</div>` : ''}
           <div class="price-row">
             <span class="price-now">${ePrice}</span>
             ${eMrp ? `<span class="price-mrp">${eMrp}</span>` : ''}
-            <span class="tax-mini">${taxNote}</span>
           </div>
-          <div class="bottom-row">
-            <span class="sku-text">SKU: ${eSku}</span>
-            <span class="scan-hint">Scan QR</span>
-          </div>
+          <div class="sku-mini">SKU: ${eSku}</div>
         </div>
       </article>`;
-    };
+    }
 
-    const singleCardHtml = renderSingleCard();
-    const cardsMarkup = Array.from({ length: copies }, () => singleCardHtml).join('\n');
+    if (format === 'LARGE_75X50') {
+      return `<article class="label-card large">
+        <header class="tag-header">
+          <span class="brand-title">${eStore}</span>
+          ${eCategory ? `<span class="cat-pill">${eCategory}</span>` : `<span class="cat-pill">AUTHENTIC TAG</span>`}
+        </header>
+        <div class="tag-body">
+          <div class="qr-col">
+            <div class="qr-frame">${card.svg}</div>
+            <div class="scan-cta">SCAN TO VIEW &amp; BUY</div>
+          </div>
+          <div class="details-col">
+            <div class="prod-name">${eProduct}</div>
+            ${
+              card.variantParts.length > 0
+                ? `<div class="chips">${card.variantParts.map((p) => `<span class="chip">${this.escapeXml(p)}</span>`).join('')}</div>`
+                : ''
+            }
+            <div class="price-block">
+              <div class="price-main">
+                <span class="price-now">${ePrice}</span>
+                ${eMrp ? `<span class="price-mrp">${eMrp}</span>` : ''}
+                ${card.savingsPct > 0 ? `<span class="off-badge">${card.savingsPct}% OFF</span>` : ''}
+              </div>
+              <div class="tax-note">${taxNote}</div>
+            </div>
+            <div class="meta-grid">
+              <div><strong>SKU:</strong> ${eSku}</div>
+              ${eBarcode ? `<div><strong>BARCODE:</strong> ${eBarcode}</div>` : ''}
+            </div>
+          </div>
+        </div>
+        <footer class="tag-footer">
+          <span>ID #${eTokenShort}</span>
+          <span>${ePhone ? `Support: ${ePhone}` : 'Verified Store Product'}</span>
+        </footer>
+      </article>`;
+    }
+
+    return `<article class="label-card medium">
+      <div class="accent-bar"></div>
+      <div class="qr-box">${card.svg}</div>
+      <div class="info">
+        <div class="top-row">
+          <span class="brand-name">${eStore}</span>
+          ${card.savingsPct > 0 ? `<span class="off-mini">-${card.savingsPct}%</span>` : ''}
+        </div>
+        <div class="prod-name">${eProduct}</div>
+        ${eVariant ? `<div class="variant-line">${eVariant}</div>` : ''}
+        <div class="price-row">
+          <span class="price-now">${ePrice}</span>
+          ${eMrp ? `<span class="price-mrp">${eMrp}</span>` : ''}
+          <span class="tax-mini">${taxNote}</span>
+        </div>
+        <div class="bottom-row">
+          <span class="sku-text">SKU: ${eSku}</span>
+          <span class="scan-hint">Scan QR</span>
+        </div>
+      </div>
+    </article>`;
+  }
+
+  private buildPrintableDocument(params: {
+    format: QrLabelFormat;
+    dims: { w: number; h: number; label: string; printerType: string };
+    cards: PreparedLabelCard[];
+    documentTitle: string;
+    primaryColor: string;
+    secondaryColor: string;
+    singleDownload?: {
+      svg: string;
+      pngDataUrl: string;
+      scanUrl: string;
+      safeFileSlug: string;
+      summaryHtml: string;
+    };
+    batchSummary?: {
+      storeName: string;
+      productCount: number;
+      skusPreview: string;
+    };
+  }): string {
+    const { format, dims, cards, documentTitle, primaryColor, secondaryColor, singleDownload, batchSummary } = params;
+    const cardsMarkup = cards.map((card) => this.renderCardHtml(format, card)).join('\n');
+    const copies = cards.length;
 
     const pageSizeCss =
       format === 'A4_SHEET'
         ? '@page { size: A4 portrait; margin: 8mm; }'
         : `@page { size: ${dims.w}mm ${dims.h}mm; margin: 0; }`;
 
-    const svgDataUri = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    const safeFileSlug = sku.replace(/[^a-zA-Z0-9_-]+/g, '-').toLowerCase() || 'product-qr';
+    const svgDataUri = singleDownload
+      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(singleDownload.svg)}`
+      : '';
 
     return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Printable QR Label — ${eProduct} (${eSku})</title>
+  <title>${this.escapeXml(documentTitle)}</title>
   <style>
     :root {
       --brand: ${primaryColor};
@@ -649,7 +762,6 @@ export class QrService {
       print-color-adjust: exact;
     }
 
-    /* ---------- Screen-only Print Studio Toolbar ---------- */
     .toolbar {
       position: sticky;
       top: 0;
@@ -717,7 +829,6 @@ export class QrService {
       min-height: calc(100vh - 180px);
     }
 
-    /* ---------- Sheet / Label Containers ---------- */
     .print-container.single-roll {
       display: flex;
       flex-direction: column;
@@ -735,7 +846,6 @@ export class QrService {
       gap: 3mm;
     }
 
-    /* ---------- Base Card & Vector QR ---------- */
     .label-card {
       background: #ffffff;
       border: 0.3mm dashed #94a3b8;
@@ -752,7 +862,6 @@ export class QrService {
       shape-rendering: crispEdges;
     }
 
-    /* ---------- SMALL 38x25 mm ---------- */
     .label-card.small {
       width: 38mm;
       height: 25mm;
@@ -771,7 +880,6 @@ export class QrService {
     .label-card.small .price-mrp { font-size: 5.5pt; color: #94a3b8; text-decoration: line-through; }
     .label-card.small .sku-mini { font-size: 5pt; font-family: Consolas, monospace; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-    /* ---------- MEDIUM 50x25 mm & A4 Cells ---------- */
     .label-card.medium {
       width: 50mm;
       height: 25mm;
@@ -826,7 +934,6 @@ export class QrService {
     .label-card.medium .sku-text { font-size: 5.2pt; font-family: Consolas, monospace; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .label-card.medium .scan-hint { font-size: 5pt; font-weight: 700; color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
 
-    /* ---------- LARGE 75x50 mm Hang-Tag ---------- */
     .label-card.large {
       width: 75mm;
       height: 50mm;
@@ -878,7 +985,6 @@ export class QrService {
       font-weight: 600;
     }
 
-    /* ---------- Exact Print Rules ---------- */
     ${pageSizeCss}
     @media print {
       html, body { background: #ffffff !important; }
@@ -913,25 +1019,45 @@ export class QrService {
     </div>
     <div class="toolbar-actions">
       <button type="button" class="btn btn-primary" onclick="window.print()">Print / Save PDF</button>
-      <a class="btn" href="${svgDataUri}" download="${safeFileSlug}-qr.svg">Download QR SVG</a>
-      <a class="btn" href="${eScanUrl}" target="_blank" rel="noopener">Preview Scan Page</a>
-      <button type="button" class="btn" onclick="copyScanUrl()">Copy Scan Link</button>
+      ${
+        singleDownload
+          ? `<a class="btn" href="${singleDownload.pngDataUrl}" download="${singleDownload.safeFileSlug}-qr.png">Download PNG</a>
+             <a class="btn" href="${svgDataUri}" download="${singleDownload.safeFileSlug}-qr.svg">Download SVG</a>
+             <a class="btn" href="${this.escapeXml(singleDownload.scanUrl)}" target="_blank" rel="noopener">Preview Scan Page</a>
+             <button type="button" class="btn" onclick="copyScanUrl()">Copy Scan Link</button>`
+          : ''
+      }
     </div>
   </div>
 
   <section class="scan-summary no-print">
-    <div>
-      <h4>Printed on Physical Tag</h4>
-      <p><strong>${eStore}</strong> · ${eProduct}<br/>${ePrice}${eMrp ? ` (MRP ${eMrp})` : ''} · SKU <code>${eSku}</code>${eVariant ? `<br/>${eVariant}` : ''}</p>
-    </div>
-    <div>
-      <h4>Details Shown When Customer Scans</h4>
-      <p>Verified store badge, product photo, live stock status, MRP &amp; offer price, size/color variants, description, tax info &amp; instant Add-to-Bag checkout.</p>
-    </div>
-    <div>
-      <h4>Encoded QR Scan URL</h4>
-      <p class="scan-url" id="scan-url-text">${eScanUrl}</p>
-    </div>
+    ${
+      singleDownload
+        ? `<div>
+            <h4>Printed on Physical Tag</h4>
+            <p>${singleDownload.summaryHtml}</p>
+          </div>
+          <div>
+            <h4>Details Shown When Customer Scans</h4>
+            <p>Verified store badge, product photo, live stock status, MRP &amp; offer price, size/color variants, description, tax info &amp; instant Add-to-Bag checkout.</p>
+          </div>
+          <div>
+            <h4>Encoded QR Scan URL</h4>
+            <p class="scan-url" id="scan-url-text">${this.escapeXml(singleDownload.scanUrl)}</p>
+          </div>`
+        : `<div>
+            <h4>Multi-Product Batch Sheet</h4>
+            <p><strong>${this.escapeXml(batchSummary?.storeName || '')}</strong> · ${copies} labels across ${batchSummary?.productCount || 1} products/variants.</p>
+          </div>
+          <div>
+            <h4>Included SKUs</h4>
+            <p><code>${this.escapeXml(batchSummary?.skusPreview || '')}</code></p>
+          </div>
+          <div>
+            <h4>Printing Tip</h4>
+            <p>In your print dialog, set <strong>Scale = 100%</strong> and enable <strong>Background Graphics</strong> for crisp store brand colors.</p>
+          </div>`
+    }
   </section>
 
   <main class="preview-stage">
@@ -942,9 +1068,9 @@ export class QrService {
 
   <script>
     function copyScanUrl() {
-      var url = document.getElementById('scan-url-text').textContent;
-      if (navigator.clipboard) {
-        navigator.clipboard.writeText(url).then(function () {
+      var el = document.getElementById('scan-url-text');
+      if (el && navigator.clipboard) {
+        navigator.clipboard.writeText(el.textContent).then(function () {
           alert('Scan URL copied to clipboard!');
         });
       }

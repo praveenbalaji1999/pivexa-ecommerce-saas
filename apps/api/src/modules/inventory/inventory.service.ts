@@ -28,7 +28,19 @@ export class InventoryService {
     const rows = await this.prisma.inventoryBalance.findMany({
       where: { tenantId },
       include: {
-        product: { select: { id: true, name: true, sku: true, status: true } },
+        product: {
+          select: {
+            id: true,
+            name: true,
+            sku: true,
+            status: true,
+            images: {
+              include: { fileAsset: { select: { storageKey: true } } },
+              orderBy: [{ isPrimary: 'desc' }, { sortOrder: 'asc' }],
+              take: 1,
+            },
+          },
+        },
         variant: { select: { id: true, sku: true, size: true, colour: true } },
       },
       orderBy: { updatedAt: 'desc' },
@@ -44,6 +56,35 @@ export class InventoryService {
     });
 
     return onlyLowStock ? mapped.filter((r) => r.isLowStock) : mapped;
+  }
+
+  async listBalancesPaginated(
+    tenantId: string,
+    query: PaginationQueryDto,
+    onlyLowStock = false,
+  ) {
+    const all = await this.listBalances(tenantId, onlyLowStock);
+    const term = query.search?.trim().toLowerCase();
+    const filtered = term
+      ? all.filter((r) => {
+          const hay = [
+            r.product?.name,
+            r.product?.sku,
+            r.variant?.sku,
+            r.variant?.colour,
+            r.variant?.size,
+          ]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          return hay.includes(term);
+        })
+      : all;
+
+    const total = filtered.length;
+    const start = (query.page - 1) * query.limit;
+    const items = filtered.slice(start, start + query.limit);
+    return buildPaginatedResult(items, total, query.page, query.limit);
   }
 
   async listMovements(tenantId: string, query: PaginationQueryDto) {

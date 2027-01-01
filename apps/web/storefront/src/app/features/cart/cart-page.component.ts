@@ -6,7 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { CustomerAuthService } from '../../core/services/customer-auth.service';
 import { StorefrontApiService } from '../../core/services/storefront-api.service';
-import { resolveProductImage } from '../../shared/utils/product-image.util';
+import { colourHex, resolveProductImage } from '../../shared/utils/product-image.util';
 
 @Component({
   selector: 'pvx-sf-cart',
@@ -38,7 +38,13 @@ import { resolveProductImage } from '../../shared/utils/product-image.util';
                   <div class="meta">
                     <a [routerLink]="['/product', item.product?.slug]" class="title">{{ item.product?.name }}</a>
                     @if (item.variant) {
-                      <span class="sub">Size: {{ item.variant.size || item.variant.sku }}</span>
+                      <span class="sub var-sub">
+                        @if (item.variant.colour) {
+                          <span class="swatch-dot" [style.background]="swatch(item.variant.colour)"></span>
+                          {{ item.variant.colour }} ·
+                        }
+                        Size: {{ item.variant.size || item.variant.sku }}
+                      </span>
                     }
                     <div class="unit">{{ item.unitPriceSnapshot | currency: c.currency : 'symbol' : '1.0-0' }}</div>
                   </div>
@@ -86,6 +92,8 @@ import { resolveProductImage } from '../../shared/utils/product-image.util';
       .meta { flex: 1; display: flex; flex-direction: column; gap: 4px; }
       .title { font-weight: 600; text-decoration: none; color: var(--pvx-ink); }
       .sub { font-size: 12px; color: var(--pvx-muted); }
+      .var-sub { display: inline-flex; align-items: center; gap: 5px; }
+      .swatch-dot { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(15, 23, 42, 0.25); display: inline-block; }
       .unit { font-weight: 700; font-size: 15px; }
       .qty-controls { display: inline-flex; align-items: center; border: 1px solid #cbd5e1; border-radius: 8px; }
       .qty-controls button { width: 32px; height: 32px; border: none; background: transparent; cursor: pointer; font-size: 16px; }
@@ -113,6 +121,9 @@ export class CartPageComponent implements OnInit {
 
   img(p: any): string {
     return resolveProductImage(p);
+  }
+  swatch(c?: string): string {
+    return colourHex(c);
   }
 
   ngOnInit(): void {

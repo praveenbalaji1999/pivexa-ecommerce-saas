@@ -1,0 +1,40 @@
+{
+  "name": "pivexa-platform",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PIVEXA TECHNOLOGIES — Multi-Tenant E-Commerce SaaS Platform",
+  "workspaces": [
+    "packages/*",
+    "apps/api",
+    "apps/web/master-admin",
+    "apps/web/tenant-admin",
+    "apps/web/storefront"
+  ],
+  "scripts": {
+    "dev:api": "npm run start:dev --workspace=@pivexa/api",
+    "dev:master-admin": "npm run start --workspace=@pivexa/master-admin",
+    "dev:tenant-admin": "npm run start --workspace=@pivexa/tenant-admin",
+    "dev:storefront": "npm run start --workspace=@pivexa/storefront",
+    "dev:website": "node apps/web/company-website/server.mjs",
+    "build": "npm run build --workspace=@pivexa/api-contracts && npm run build --workspace=@pivexa/api && npm run build --workspace=@pivexa/master-admin && npm run build --workspace=@pivexa/tenant-admin && npm run build --workspace=@pivexa/storefront",
+    "build:api": "npm run build --workspace=@pivexa/api",
+    "build:web": "npm run build --workspace=@pivexa/master-admin && npm run build --workspace=@pivexa/tenant-admin && npm run build --workspace=@pivexa/storefront",
+    "typecheck": "npm run typecheck --workspace=@pivexa/api-contracts && npm run typecheck --workspace=@pivexa/api",
+    "test:api": "npm run test --workspace=@pivexa/api",
+    "db:generate": "prisma generate --schema=database/prisma/schema.prisma",
+    "db:validate": "prisma validate --schema=database/prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema=database/prisma/schema.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema=database/prisma/schema.prisma",
+    "db:seed": "tsx database/prisma/seed.ts",
+    "infra:up": "docker compose -f infra/docker-compose.yml up -d",
+    "infra:down": "docker compose -f infra/docker-compose.yml down"
+  },
+  "devDependencies": {
+    "prisma": "6.19.3",
+    "tsx": "^4.19.2",
+    "typescript": "~6.0.0"
+  },
+  "dependencies": {
+    "@prisma/client": "6.19.3"
+  }
+}

@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PIVEXA TECHNOLOGIES — Next-Gen SaaS, AI &amp; Cloud Engineering</title>
+  <meta name="description" content="PIVEXA TECHNOLOGIES engineers high-performance multi-tenant SaaS platforms, AI-powered commerce experiences, mobile applications, and cloud-native enterprise software." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Ambient Background Layers -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="grid-overlay"></div>
+  </div>
+
+  <!-- Header / Floating Glass Navbar -->
+  <header class="navbar" id="navbar">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="PIVEXA TECHNOLOGIES Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="36" height="36" rx="10" fill="url(#pvxGrad)" />
+            <path d="M11 25V11H19.5C22.8 11 25 13 25 16C25 19 22.8 21 19.5 21H15.5V25H11ZM15.5 17.4H19C20.1 17.4 20.8 16.8 20.8 16C20.8 15.2 20.1 14.6 19 14.6H15.5V17.4Z" fill="white"/>
+            <circle cx="24.5" cy="24.5" r="2.6" fill="#22D3EE"/>
+            <defs>
+              <linearGradient id="pvxGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#4F46E5"/>
+                <stop offset="0.6" stop-color="#6366F1"/>
+                <stop offset="1" stop-color="#06B6D4"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">PIVEXA</span>
+          <span class="brand-sub">TECHNOLOGIES</span>
+        </span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#solutions">Solutions</a>
+        <a href="#platform">Platform</a>
+        <a href="#technologies">Tech Stack</a>
+        <a href="#estimator">Estimator</a>
+        <a href="#work">Case Studies</a>
+        <a href="#process">Process</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button class="icon-btn" id="themeToggle" aria-label="Toggle dark or light theme" title="Toggle Theme">
+          <svg class="icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <a href="#contact" class="btn btn-primary btn-sm nav-cta">
+          <span>Start a Project</span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </a>
+        <button class="icon-btn mobile-menu-btn" id="mobileMenuBtn" aria-label="Open menu" aria-expanded="false">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Drawer -->
+  <div class="mobile-drawer" id="mobileDrawer" aria-hidden="true">
+    <div class="mobile-drawer-panel">
+      <div class="mobile-drawer-head">
+        <span class="brand-name">PIVEXA</span>
+        <button class="icon-btn" id="closeMobileMenu" aria-label="Close menu">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="mobile-links">
+        <a href="#solutions">Solutions</a>
+        <a href="#platform">Flagship Platform</a>
+        <a href="#technologies">Tech Stack</a>
+        <a href="#estimator">Project Estimator</a>
+        <a href="#work">Case Studies</a>
+        <a href="#process">Engineering Process</a>
+        <a href="#contact" class="btn btn-primary">Start a Project</a>
+      </div>
+    </div>
+  </div>
+
+  <main id="top">
+    <!-- Hero Section -->
+    <section class="hero">
+      <canvas id="heroCanvas" class="hero-canvas" aria-hidden="true"></canvas>
+      <div class="container hero-grid">
+        <div class="hero-copy reveal">
+          <div class="status-pill">
+            <span class="pulse-dot"></span>
+            <span>Engineering Next-Gen SaaS, AI &amp; Cloud Platforms</span>
+            <span class="pill-divider"></span>
+            <span class="mono-tag">v2027</span>
+          </div>
+
+          <h1 class="hero-title">
+            We Build <span class="gradient-text">Intelligent Software</span> That Scales Without Limits.
+          </h1>
+
+          <p class="hero-desc">
+            <strong>PIVEXA TECHNOLOGIES</strong> partners with ambitious brands and enterprises to architect multi-tenant SaaS platforms, AI-driven commerce ecosystems, native mobile apps, and resilient cloud backends—engineered for speed, security, and measurable ROI.
+          </p>
+
+          <div class="hero-ctas">
+            <a href="#contact" class="btn btn-primary btn-lg">
+              <span>Book Architecture Call</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+            <a href="#platform" class="btn btn-glass btn-lg">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+              <span>Explore Live Architecture</span>
+            </a>
+          </div>
+
+          <div class="hero-trust">
+            <div class="trust-badges">
+              <span class="trust-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg> Zero-Trust Multi-Tenancy</span>
+              <span class="trust-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></svg> Sub-40ms Edge APIs</span>
+              <span class="trust-item"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg> 99.99% Uptime SLA</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hero-visual reveal" style="--delay: 120ms">
+          <div class="visual-frame">
+            <img src="./assets/hero-visual.jpg" alt="PIVEXA 3D Cloud and AI Architecture Visualization" class="hero-img" />
+            <div class="visual-sheen"></div>
+
+            <!-- Floating Telemetry HUD Cards -->
+            <div class="hud-card hud-top-left">
+              <div class="hud-label">
+                <span class="dot-emerald"></span>
+                <span>API Gateway Cluster</span>
+              </div>
+              <div class="hud-value">34<span class="hud-unit">ms</span></div>
+              <div class="hud-bar"><span style="width: 92%"></span></div>
+            </div>
+
+            <div class="hud-card hud-bottom-right">
+              <div class="hud-icon-wrap">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2a4 4 0 0 1 4 4v2h2a4 4 0 0 1 0 8h-2v2a4 4 0 0 1-8 0v-2H6a4 4 0 0 1 0-8h2V6a4 4 0 0 1 4-4z"/></svg>
+              </div>
+              <div>
+                <div class="hud-title">AI Inference Active</div>
+                <div class="hud-sub">Multi-Tenant Isolation · Verified</div>
+              </div>
+            </div>
+
+            <div class="hud-card hud-bottom-left">
+              <div class="hud-label">Platform Growth</div>
+              <div class="hud-spark">
+                <span class="hud-value-sm">+248%</span>
+                <svg width="58" height="22" viewBox="0 0 58 22" fill="none">
+                  <path d="M2 19L12 15L21 17L32 9L43 11L56 2" stroke="#22D3EE" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- KPI Strip -->
+      <div class="container">
+        <div class="kpi-strip reveal" style="--delay: 200ms">
+          <div class="kpi-item">
+            <div class="kpi-num" data-counter="99.99" data-suffix="%" data-decimals="2">0%</div>
+            <div class="kpi-label">Production Uptime SLA</div>
+          </div>
+          <div class="kpi-divider"></div>
+          <div class="kpi-item">
+            <div class="kpi-num" data-counter="65" data-suffix="+">0+</div>
+            <div class="kpi-label">Enterprise &amp; SaaS Launches</div>
+          </div>
+          <div class="kpi-divider"></div>
+          <div class="kpi-item">
+            <div class="kpi-num" data-counter="38" data-suffix="ms" data-prefix="<">&lt;0ms</div>
+            <div class="kpi-label">Median Global API Latency</div>
+          </div>
+          <div class="kpi-divider"></div>
+          <div class="kpi-item">
+            <div class="kpi-num" data-counter="4.9" data-suffix="/5" data-decimals="1">0/5</div>
+            <div class="kpi-label">Client Engineering Rating</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Technology Marquee -->
+    <section class="marquee-section" aria-label="Technologies we engineer with">
+      <div class="marquee-track">
+        <div class="marquee-group">
+          <span class="tech-chip"><span class="chip-dot indigo"></span>Angular 22</span>
+          <span class="tech-chip"><span class="chip-dot cyan"></span>NestJS &amp; Node.js</span>
+          <span class="tech-chip"><span class="chip-dot violet"></span>TypeScript Strict</span>
+          <span class="tech-chip"><span class="chip-dot blue"></span>Flutter iOS &amp; Android</span>
+          <span class="tech-chip"><span class="chip-dot emerald"></span>PostgreSQL &amp; Prisma</span>
+          <span class="tech-chip"><span class="chip-dot amber"></span>Redis &amp; BullMQ</span>
+          <span class="tech-chip"><span class="chip-dot cyan"></span>Generative AI &amp; Vision</span>
+          <span class="tech-chip"><span class="chip-dot indigo"></span>Docker &amp; Kubernetes</span>
+          <span class="tech-chip"><span class="chip-dot violet"></span>Stripe &amp; Split Settlements</span>
+          <span class="tech-chip"><span class="chip-dot emerald"></span>OpenAPI / Swagger</span>
+          <span class="tech-chip"><span class="chip-dot amber"></span>AWS &amp; Google Cloud</span>
+        </div>
+        <div class="marquee-group" aria-hidden="true">
+          <span class="tech-chip"><span class="chip-dot indigo"></span>Angular 22</span>
+          <span class="tech-chip"><span class="chip-dot cyan"></span>NestJS &amp; Node.js</span>
+          <span class="tech-chip"><span class="chip-dot violet"></span>TypeScript Strict</span>
+          <span class="tech-chip"><span class="chip-dot blue"></span>Flutter iOS &amp; Android</span>
+          <span class="tech-chip"><span class="chip-dot emerald"></span>PostgreSQL &amp; Prisma</span>
+          <span class="tech-chip"><span class="chip-dot amber"></span>Redis &amp; BullMQ</span>
+          <span class="tech-chip"><span class="chip-dot cyan"></span>Generative AI &amp; Vision</span>
+          <span class="tech-chip"><span class="chip-dot indigo"></span>Docker &amp; Kubernetes</span>
+          <span class="tech-chip"><span class="chip-dot violet"></span>Stripe &amp; Split Settlements</span>
+          <span class="tech-chip"><span class="chip-dot emerald"></span>OpenAPI / Swagger</span>
+          <span class="tech-chip"><span class="chip-dot amber"></span>AWS &amp; Google Cloud</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Solutions Bento Section -->
+    <section class="section" id="solutions">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow">WHAT WE ENGINEER</span>
+          <h2 class="section-title">End-to-End Digital Solutions <span class="gradient-text">Built for Scale</span></h2>
+          <p class="section-subtitle">
+            From foundational architecture to polished interfaces, we craft cohesive software ecosystems using battle-tested modern frameworks and intelligent automation.
+          </p>
+        </div>
+
+        <div class="bento-grid">
+          <!-- Featured Wide Card -->
+          <article class="bento-card bento-wide spotlight-card reveal">
+            <div class="card-badge">Core Expertise</div>
+            <div class="card-icon icon-indigo">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+            </div>
+            <h3>Multi-Tenant SaaS Platforms</h3>
+            <p>
+              Launch subscription-first B2B and B2C ecosystems with strict tenant data isolation, custom domain/subdomain routing, configurable billing tiers, RBAC, and master control planes.
+            </p>
+            <ul class="feature-pills">
+              <li>Verified Tenant Resolution</li>
+              <li>Automated Billing &amp; MRR</li>
+              <li>Role-Based Security</li>
+              <li>Audit Logs</li>
+            </ul>
+          </article>
+
+          <!-- AI Card -->
+          <article class="bento-card spotlight-card reveal" style="--delay: 80ms">
+            <div class="card-badge badge-cyan">AI &amp; Vision</div>
+            <div class="card-icon icon-cyan">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+            </div>
+            <h3>Generative AI &amp; Computer Vision</h3>
+            <p>
+              Transform customer engagement with AI virtual try-on, semantic product search, LLM support copilots, and intelligent workflow automation.
+            </p>
+            <ul class="feature-pills">
+              <li>AI Clothing Try-On</li>
+              <li>RAG Copilots</li>
+              <li>Smart Recommendations</li>
+            </ul>
+          </article>
+
+          <!-- Web & Mobile -->
+          <article class="bento-card spotlight-card reveal" style="--delay: 120ms">
+            <div class="card-icon icon-violet">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></svg>
+            </div>
+            <h3>Web &amp; Cross-Platform Mobile</h3>
+            <p>
+              Pixel-perfect Angular &amp; React web applications paired with silky-smooth 60fps Flutter Android &amp; iOS apps sharing a single unified API contract.
+            </p>
+            <ul class="feature-pills">
+              <li>Angular &amp; Next.js</li>
+              <li>Flutter Native UX</li>
+              <li>PWA Ready</li>
+            </ul>
+          </article>
+
+          <!-- Cloud APIs -->
+          <article class="bento-card spotlight-card reveal" style="--delay: 160ms">
+            <div class="card-icon icon-emerald">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"/><path d="M12 12v9"/><path d="m8 17 4 4 4-4"/></svg>
+            </div>
+            <h3>Cloud-Native APIs &amp; Event Pipelines</h3>
+            <p>
+              High-throughput NestJS microservices backed by PostgreSQL, Prisma ORM, Redis caching, BullMQ async job queues, and auto-generated OpenAPI docs.
+            </p>
+            <ul class="feature-pills">
+              <li>NestJS + Prisma</li>
+              <li>Redis / BullMQ</li>
+              <li>OpenAPI 3.1</li>
+            </ul>
+          </article>
+
+          <!-- FinTech & Payments -->
+          <article class="bento-card spotlight-card reveal" style="--delay: 200ms">
+            <div class="card-icon icon-amber">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/></svg>
+            </div>
+            <h3>FinTech &amp; Payment Orchestration</h3>
+            <p>
+              PCI-aligned checkout architecture separating platform subscriptions from merchant settlements with webhooks, idempotency keys, and instant reconciliation.
+            </p>
+            <ul class="feature-pills">
+              <li>Zero Card Storage</li>
+              <li>Split Settlements</li>
+              <li>Webhook Guards</li>
+            </ul>
+          </article>
+
+          <!-- DevSecOps -->
+          <article class="bento-card bento-wide spotlight-card reveal" style="--delay: 240ms">
+            <div class="card-badge badge-emerald">Enterprise Reliability</div>
+            <div class="card-icon icon-blue">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+            </div>
+            <h3>DevSecOps, CI/CD &amp; Zero-Trust Security</h3>
+            <p>
+              Containerized Docker &amp; Kubernetes pipelines, automated security scanning, JWT refresh-token rotation, rate limiting, automated backups, and real-time observability from day one.
+            </p>
+            <ul class="feature-pills">
+              <li>GitHub Actions CI/CD</li>
+              <li>JWT Rotation &amp; RBAC</li>
+              <li>Docker / Nginx / K8s</li>
+              <li>24/7 Monitoring</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Flagship Platform Interactive Spotlight -->
+    <section class="section section-alt" id="platform">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow">FLAGSHIP ARCHITECTURE</span>
+          <h2 class="section-title">Inside the <span class="gradient-text">PIVEXA Commerce Cloud</span></h2>
+          <p class="section-subtitle">
+            Explore our signature multi-tenant architecture powering independent brands across Web, Mobile, and AI-enhanced storefronts.
+          </p>
+        </div>
+
+        <div class="platform-showcase reveal">
+          <div class="platform-tabs" role="tablist" aria-label="PIVEXA Platform Layers">
+            <button class="platform-tab active" role="tab" aria-selected="true" data-platform="master">
+              <span class="tab-num">01</span>
+              <span class="tab-info">
+                <strong>Master Control Plane</strong>
+                <span>Tenant lifecycle, plans &amp; MRR analytics</span>
+              </span>
+            </button>
+            <button class="platform-tab" role="tab" aria-selected="false" data-platform="ai">
+              <span class="tab-num">02</span>
+              <span class="tab-info">
+                <strong>AI Storefront &amp; Vision</strong>
+                <span>Branded web, Flutter mobile &amp; AI try-on</span>
+              </span>
+            </button>
+            <button class="platform-tab" role="tab" aria-selected="false" data-platform="cloud">
+              <span class="tab-num">03</span>
+              <span class="tab-info">
+                <strong>Global Cloud Core API</strong>
+                <span>NestJS, PostgreSQL, Redis &amp; zero-trust routing</span>
+              </span>
+            </button>
+          </div>
+
+          <div class="platform-stage" id="platformStage">
+            <!-- Dynamically updated via app.js -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Tech Stack Explorer -->
+    <section class="section" id="technologies">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow">MODERN TECH STACK</span>
+          <h2 class="section-title">Engineered With <span class="gradient-text">Future-Proof Technologies</span></h2>
+          <p class="section-subtitle">
+            We select proven, strongly typed, cloud-native technologies that maximize developer velocity and long-term maintainability.
+          </p>
+        </div>
+
+        <div class="stack-controls reveal" role="tablist" aria-label="Technology Categories">
+          <button class="filter-pill active" data-stack="frontend">Frontend &amp; Mobile</button>
+          <button class="filter-pill" data-stack="backend">Backend &amp; Data</button>
+          <button class="filter-pill" data-stack="ai">AI &amp; Automation</button>
+          <button class="filter-pill" data-stack="cloud">Cloud &amp; DevSecOps</button>
+        </div>
+
+        <div class="stack-grid" id="stackGrid">
+          <!-- Populated by app.js -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Solution Blueprint & Timeline Estimator -->
+    <section class="section section-alt" id="estimator">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow">INTERACTIVE BLUEPRINT</span>
+          <h2 class="section-title">Scope Your Solution <span class="gradient-text">In 30 Seconds</span></h2>
+          <p class="section-subtitle">
+            Select your capabilities and target scale to generate an instant architecture blueprint, recommended engineering squad, and delivery timeline.
+          </p>
+        </div>
+
+        <div class="estimator-shell reveal">
+          <div class="estimator-controls">
+            <div class="est-group">
+              <label class="est-label">1. Choose Capabilities (Select one or more)</label>
+              <div class="est-chips" id="estModules">
+                <button type="button" class="est-chip active" data-module="saas" data-weeks="6" data-cost="18">
+                  <span class="est-check"></span>
+                  <span>Multi-Tenant SaaS Web</span>
+                </button>
+                <button type="button" class="est-chip active" data-module="api" data-weeks="4" data-cost="12">
+                  <span class="est-check"></span>
+                  <span>NestJS + Postgres API</span>
+                </button>
+                <button type="button" class="est-chip" data-module="mobile" data-weeks="5" data-cost="15">
+                  <span class="est-check"></span>
+                  <span>Flutter iOS &amp; Android</span>
+                </button>
+                <button type="button" class="est-chip" data-module="ai" data-weeks="4" data-cost="14">
+                  <span class="est-check"></span>
+                  <span>AI Vision / LLM Copilot</span>
+                </button>
+                <button type="button" class="est-chip" data-module="payments" data-weeks="2" data-cost="6">
+                  <span class="est-check"></span>
+                  <span>Payment &amp; Billing Engine</span>
+                </button>
+                <button type="button" class="est-chip" data-module="devops" data-weeks="2" data-cost="7">
+                  <span class="est-check"></span>
+                  <span>Cloud CI/CD &amp; K8s</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="est-group">
+              <label class="est-label">2. Target Scale Tier</label>
+              <div class="tier-selector" id="estTier">
+                <button type="button" class="tier-btn" data-multiplier="0.8" data-squad="3 Engineers" data-tier="Startup MVP">
+                  <strong>Startup MVP</strong>
+                  <span>Fast market validation</span>
+                </button>
+                <button type="button" class="tier-btn active" data-multiplier="1.0" data-squad="5 Engineers" data-tier="Growth Scale">
+                  <strong>Growth Scale</strong>
+                  <span>Multi-tenant &amp; high SLA</span>
+                </button>
+                <button type="button" class="tier-btn" data-multiplier="1.45" data-squad="8+ Engineers" data-tier="Enterprise Global">
+                  <strong>Enterprise Global</strong>
+                  <span>Multi-region &amp; compliance</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <div class="estimator-output">
+            <div class="output-header">
+              <span class="mono-tag">LIVE ARCHITECTURE ESTIMATE</span>
+              <span class="live-badge"><span class="dot-emerald"></span>Ready</span>
+            </div>
+
+            <div class="est-metrics">
+              <div class="est-metric-box">
+                <span>Estimated Timeline</span>
+                <strong id="estTimeline">10–12 Weeks</strong>
+              </div>
+              <div class="est-metric-box">
+                <span>Recommended Squad</span>
+                <strong id="estSquad">5 Engineers</strong>
+              </div>
+              <div class="est-metric-box">
+                <span>Ballpark Investment</span>
+                <strong id="estBudget">$30k – $38k</strong>
+              </div>
+            </div>
+
+            <div class="est-blueprint">
+              <span class="blueprint-title">Recommended Architecture Stack</span>
+              <div class="blueprint-tags" id="estStackTags"></div>
+            </div>
+
+            <button type="button" class="btn btn-primary btn-full" id="attachBlueprintBtn">
+              <span>Attach Blueprint to Proposal Request</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Case Studies -->
+    <section class="section" id="work">
+      <div class="container">
+        <div class="section-header-row reveal">
+          <div>
+            <span class="eyebrow">PROVEN IMPACT</span>
+            <h2 class="section-title">Featured <span class="gradient-text">Client Solutions</span></h2>
+          </div>
+          <div class="case-filters" id="caseFilters">
+            <button class="filter-pill active" data-case="all">All</button>
+            <button class="filter-pill" data-case="saas">SaaS</button>
+            <button class="filter-pill" data-case="ai">AI &amp; Vision</button>
+            <button class="filter-pill" data-case="fintech">FinTech</button>
+          </div>
+        </div>
+
+        <div class="cases-grid" id="casesGrid">
+          <article class="case-card spotlight-card reveal" data-category="saas">
+            <div class="case-top">
+              <span class="case-tag">Multi-Tenant SaaS</span>
+              <span class="case-kpi">+340% Store Launches</span>
+            </div>
+            <h3>PIVEXA Commerce Cloud</h3>
+            <p>Unified multi-tenant e-commerce infrastructure serving branded Angular storefronts, Flutter mobile apps, and real-time merchant operations from a single isolated API core.</p>
+            <div class="case-stack">
+              <span>Angular</span><span>NestJS</span><span>PostgreSQL</span><span>Flutter</span>
+            </div>
+          </article>
+
+          <article class="case-card spotlight-card reveal" style="--delay: 80ms" data-category="ai">
+            <div class="case-top">
+              <span class="case-tag tag-cyan">AI &amp; Computer Vision</span>
+              <span class="case-kpi">-41% Return Rate</span>
+            </div>
+            <h3>VogueFit AI Virtual Try-On</h3>
+            <p>Real-time generative garment visualization pipeline integrated directly into retail product pages, allowing shoppers to preview outfits in under 2.4 seconds.</p>
+            <div class="case-stack">
+              <span>PyTorch</span><span>Vision API</span><span>Redis</span><span>WebGL</span>
+            </div>
+          </article>
+
+          <article class="case-card spotlight-card reveal" style="--delay: 160ms" data-category="fintech">
+            <div class="case-top">
+              <span class="case-tag tag-amber">FinTech Infrastructure</span>
+              <span class="case-kpi">99.995% Settlement SLA</span>
+            </div>
+            <h3>NovaPay Split-Settlement Hub</h3>
+            <p>High-reliability marketplace billing &amp; gateway orchestration engine processing multi-currency subscriptions, automated tax splits, and real-time webhook ledgers.</p>
+            <div class="case-stack">
+              <span>TypeScript</span><span>BullMQ</span><span>Stripe Connect</span><span>Docker</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Engineering Process -->
+    <section class="section section-alt" id="process">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow">HOW WE DELIVER</span>
+          <h2 class="section-title">Precision Engineering, <span class="gradient-text">Zero Surprises</span></h2>
+        </div>
+
+        <div class="process-grid">
+          <div class="process-step reveal">
+            <div class="step-num">01</div>
+            <h3>Discovery &amp; Architecture</h3>
+            <p>Deep technical blueprint, database ERD modeling, multi-tenant security audit, and clickable UX wireframes before a single line of production code.</p>
+          </div>
+          <div class="process-step reveal" style="--delay: 80ms">
+            <div class="step-num">02</div>
+            <h3>Design System &amp; Prototyping</h3>
+            <p>Bespoke brand tokens, accessible component libraries, and motion-refined prototypes crafted for conversion and executive polish.</p>
+          </div>
+          <div class="process-step reveal" style="--delay: 160ms">
+            <div class="step-num">03</div>
+            <h3>Agile Sprints &amp; Automated QA</h3>
+            <p>Weekly live staging demos, strict TypeScript contracts, Jest/Playwright test coverage, and transparent GitHub CI/CD pipelines.</p>
+          </div>
+          <div class="process-step reveal" style="--delay: 240ms">
+            <div class="step-num">04</div>
+            <h3>Launch, Scale &amp; 24/7 SLA</h3>
+            <p>Zero-downtime container deployment, observability dashboards, automated encrypted backups, and continuous performance optimization.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Testimonials -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header reveal">
+          <span class="eyebrow">CLIENT VOICES</span>
+          <h2 class="section-title">Trusted by Founders &amp; <span class="gradient-text">CTOs Worldwide</span></h2>
+        </div>
+
+        <div class="testimonials-grid">
+          <blockquote class="testimonial-card reveal">
+            <div class="stars" aria-label="5 out of 5 stars">★★★★★</div>
+            <p>"PIVEXA architected our entire multi-tenant retail platform from scratch. Their tenant isolation, API speed, and UI craftsmanship rival top Silicon Valley studios."</p>
+            <footer>
+              <div class="avatar av-1">AR</div>
+              <div>
+                <strong>Arjun Rathore</strong>
+                <span>CTO, Lumina Retail Group</span>
+              </div>
+            </footer>
+          </blockquote>
+
+          <blockquote class="testimonial-card reveal" style="--delay: 80ms">
+            <div class="stars" aria-label="5 out of 5 stars">★★★★★</div>
+            <p>"Integrating their AI clothing visualization boosted our checkout conversion by 38% in the first quarter. Clean code, clear documentation, and rock-solid delivery."</p>
+            <footer>
+              <div class="avatar av-2">SM</div>
+              <div>
+                <strong>Sophia Mercer</strong>
+                <span>VP of Digital, Atelier Moda</span>
+              </div>
+            </footer>
+          </blockquote>
+
+          <blockquote class="testimonial-card reveal" style="--delay: 160ms">
+            <div class="stars" aria-label="5 out of 5 stars">★★★★★</div>
+            <p>"From NestJS backend scalability to our Flutter customer app, PIVEXA operated like our own founding engineering team. Zero downtime through Black Friday peaks."</p>
+            <footer>
+              <div class="avatar av-3">DK</div>
+              <div>
+                <strong>Daniel Kim</strong>
+                <span>Founder, PayPulse Commerce</span>
+              </div>
+            </footer>
+          </blockquote>
+        </div>
+      </div>
+    </section>
+
+    <!-- Contact / Project CTA Section -->
+    <section class="section section-contact" id="contact">
+      <div class="container">
+        <div class="contact-shell reveal">
+          <div class="contact-info">
+            <span class="eyebrow">START BUILDING</span>
+            <h2>Ready to Build Your Next <span class="gradient-text">Category-Defining Product?</span></h2>
+            <p>
+              Share your vision with our principal architects. We respond within 24 hours with a tailored roadmap, technical recommendations, and engagement options.
+            </p>
+
+            <div class="contact-direct">
+              <div class="direct-item">
+                <span class="direct-label">Direct Engineering Desk</span>
+                <div class="direct-row">
+                  <a href="mailto:hello@pivexa.tech" class="direct-link">hello@pivexa.tech</a>
+                  <button type="button" class="copy-btn" id="copyEmailBtn" data-copy="hello@pivexa.tech">Copy</button>
+                </div>
+              </div>
+              <div class="direct-item">
+                <span class="direct-label">Global Delivery Hubs</span>
+                <span class="direct-value">Bengaluru · Dubai · London · Remote Worldwide</span>
+              </div>
+            </div>
+
+            <div class="guarantee-box">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              <span>100% IP Ownership · Strict NDA Protected · Transparent Milestone Billing</span>
+            </div>
+          </div>
+
+          <form class="contact-form" id="contactForm" novalidate>
+            <div class="form-row">
+              <div class="field">
+                <label for="name">Full Name</label>
+                <input type="text" id="name" name="name" placeholder="Alex Morgan" required />
+              </div>
+              <div class="field">
+                <label for="email">Work Email</label>
+                <input type="email" id="email" name="email" placeholder="alex@company.com" required />
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="field">
+                <label for="company">Company / Startup</label>
+                <input type="text" id="company" name="company" placeholder="Acme Corp" />
+              </div>
+              <div class="field">
+                <label for="service">Primary Solution</label>
+                <select id="service" name="service">
+                  <option value="Multi-Tenant SaaS Platform">Multi-Tenant SaaS Platform</option>
+                  <option value="AI &amp; Computer Vision">AI &amp; Computer Vision</option>
+                  <option value="Web &amp; Flutter Mobile App">Web &amp; Flutter Mobile App</option>
+                  <option value="Cloud API &amp; FinTech Backend">Cloud API &amp; FinTech Backend</option>
+                  <option value="Full-Stack Product Modernization">Full-Stack Product Modernization</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="message">Project Goals &amp; Architecture Notes</label>
+              <textarea id="message" name="message" rows="4" placeholder="Tell us about your product vision, timeline, or technical goals..." required></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary btn-lg btn-full">
+              <span>Send Project Inquiry</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+            </button>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div class="footer-brand">
+          <a href="#top" class="brand">
+            <span class="brand-mark" aria-hidden="true">
+              <svg width="32" height="32" viewBox="0 0 36 36" fill="none">
+                <rect width="36" height="36" rx="10" fill="url(#pvxGradFoot)" />
+                <path d="M11 25V11H19.5C22.8 11 25 13 25 16C25 19 22.8 21 19.5 21H15.5V25H11ZM15.5 17.4H19C20.1 17.4 20.8 16.8 20.8 16C20.8 15.2 20.1 14.6 19 14.6H15.5V17.4Z" fill="white"/>
+                <circle cx="24.5" cy="24.5" r="2.6" fill="#22D3EE"/>
+                <defs>
+                  <linearGradient id="pvxGradFoot" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+                    <stop stop-color="#4F46E5"/>
+                    <stop offset="1" stop-color="#06B6D4"/>
+                  </linearGradient>
+                </defs>
+              </svg>
+            </span>
+            <span class="brand-text">
+              <span class="brand-name">PIVEXA</span>
+              <span class="brand-sub">TECHNOLOGIES</span>
+            </span>
+          </a>
+          <p class="footer-desc">
+            Engineering category-defining SaaS platforms, AI-powered commerce experiences, and cloud-native software for modern enterprises.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h4>Solutions</h4>
+          <a href="#solutions">Multi-Tenant SaaS</a>
+          <a href="#solutions">AI &amp; Computer Vision</a>
+          <a href="#solutions">Web &amp; Mobile Apps</a>
+          <a href="#solutions">FinTech Payments</a>
+        </div>
+
+        <div class="footer-col">
+          <h4>Company</h4>
+          <a href="#platform">PIVEXA Platform</a>
+          <a href="#technologies">Tech Stack</a>
+          <a href="#work">Case Studies</a>
+          <a href="#process">Process</a>
+        </div>
+
+        <div class="footer-col footer-newsletter">
+          <h4>Engineering Insights</h4>
+          <p>Monthly architecture notes on SaaS scale, AI commerce, and security.</p>
+          <form class="newsletter-form" id="newsletterForm">
+            <input type="email" placeholder="you@company.com" aria-label="Email for newsletter" required />
+            <button type="submit" class="btn btn-primary btn-sm">Join</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>© 2027 PIVEXA TECHNOLOGIES. All rights reserved.</span>
+        <div class="footer-legal">
+          <a href="#contact">Security &amp; Compliance</a>
+          <a href="#contact">Privacy Policy</a>
+          <a href="#contact">Terms of Service</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "extends": "../../../packages/tsconfig/angular.json",
+  "compilerOptions": {
+    "outDir": "./dist/out-tsc",
+    "paths": {
+      "@pivexa/api-contracts": ["../../../packages/api-contracts/src"]
+    }
+  }
+}

@@ -1,0 +1,55 @@
+name: PIVEXA CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+jobs:
+  api-and-contracts:
+    name: API, Prisma & Shared Contracts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run db:validate && npm run db:generate
+        env:
+          DATABASE_URL: postgresql://pivexa:ci@localhost:5432/pivexa_ci?schema=public
+      - run: npm run typecheck --workspace=@pivexa/api-contracts
+      - run: npm run typecheck --workspace=@pivexa/api
+      - run: npm run test --workspace=@pivexa/api
+      - run: npm run build --workspace=@pivexa/api
+
+  web-apps:
+    name: Angular Web Portals
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [master-admin, tenant-admin, storefront]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build --workspace=@pivexa/${{ matrix.app }}
+
+  mobile-flutter:
+    name: Flutter Customer App
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - working-directory: apps/mobile/customer-app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test

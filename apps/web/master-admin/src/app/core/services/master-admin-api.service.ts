@@ -88,6 +88,12 @@ export class MasterAdminApiService {
       .pipe(map((r) => r.data));
   }
 
+  updateTenant(tenantId: string, payload: Record<string, unknown>): Observable<unknown> {
+    return this.http
+      .patch<ApiSuccessResponse<unknown>>(`${this.base}/tenants/${tenantId}`, payload)
+      .pipe(map((r) => r.data));
+  }
+
   transitionTenantStatus(
     tenantId: string,
     action: 'approve' | 'activate' | 'suspend' | 'block',

@@ -9,6 +9,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TenantAdminApiService } from '../../core/services/tenant-admin-api.service';
 import { PaginationBarComponent } from '../../shared/components/pagination-bar.component';
+import { PivexaModalService } from '../../shared/components/pivexa-modal.service';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
 import { PRESET_COLOURS, colourHex, prepareImageForUpload, resolveProductThumb } from '../../shared/utils/media.util';
 
@@ -49,7 +50,11 @@ import { PRESET_COLOURS, colourHex, prepareImageForUpload, resolveProductThumb }
         </form>
         <div class="chips">
           @for (c of categories(); track c.id) {
-            <span class="chip">{{ c.name }} ({{ c._count?.products ?? 0 }})</span>
+            <span class="chip">
+              <span>{{ c.name }} ({{ c._count?.products ?? 0 }})</span>
+              <button type="button" class="chip-act" title="Rename category" (click)="editCategory(c)">✎</button>
+              <button type="button" class="chip-act del" title="Delete category" (click)="deleteCategory(c)">✕</button>
+            </span>
           }
         </div>
       </mat-card>
@@ -248,7 +253,7 @@ import { PRESET_COLOURS, colourHex, prepareImageForUpload, resolveProductThumb }
                     <button type="button" class="act-btn" (click)="openEdit(p)">Edit</button>
                     <button type="button" class="act-btn" (click)="openVariant(p)">+ Variant</button>
                     <a class="act-btn qr-pill" [routerLink]="['/growth']" [queryParams]="{ productId: p.id }">QR Tag</a>
-                    <button type="button" class="act-btn danger" (click)="archive(p.id)">Archive</button>
+                    <button type="button" class="act-btn danger" (click)="archive(p)">Delete</button>
                   </div>
                 </td>
               </tr>
@@ -288,7 +293,10 @@ import { PRESET_COLOURS, colourHex, prepareImageForUpload, resolveProductThumb }
       .file-box { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 10px; border: 1px dashed #cbd5e1; border-radius: 10px; font-size: 12px; }
       .file-lbl { font-weight: 700; color: #475569; }
       .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-      .chip { background: #f1f5f9; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+      .chip { display: inline-flex; align-items: center; gap: 6px; background: #f1f5f9; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+      .chip-act { border: none; background: transparent; color: #475569; cursor: pointer; font-size: 12px; padding: 0 2px; line-height: 1; }
+      .chip-act:hover { color: #0f172a; }
+      .chip-act.del:hover { color: #dc2626; }
       .prod-cell { display: flex; align-items: center; gap: 10px; }
       .thumb { width: 44px; height: 52px; object-fit: cover; border-radius: 8px; border: 1px solid #e2e8f0; flex-shrink: 0; }
       .thumb-placeholder { width: 44px; height: 52px; border-radius: 8px; background: #f1f5f9; color: #94a3b8; font-size: 10px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
@@ -321,6 +329,7 @@ import { PRESET_COLOURS, colourHex, prepareImageForUpload, resolveProductThumb }
 export class ProductsPageComponent implements OnInit {
   private readonly api = inject(TenantAdminApiService);
   private readonly fb = inject(FormBuilder);
+  private readonly modal = inject(PivexaModalService);
 
   readonly categories = signal<any[]>([]);
   readonly products = signal<any[]>([]);
@@ -456,6 +465,52 @@ export class ProductsPageComponent implements OnInit {
         this.load();
       },
       error: (err) => this.error.set(err?.error?.error?.message || 'Failed to create category.'),
+    });
+  }
+
+  async editCategory(c: any): Promise<void> {
+    const res = await this.modal.open({
+      eyebrow: 'CATEGORY MANAGEMENT',
+      title: 'Rename Category',
+      subtitle: 'Update the display name for this store category.',
+      tone: 'info',
+      confirmText: 'Save Category',
+      fields: [
+        {
+          key: 'name',
+          label: 'Category Name',
+          type: 'text',
+          required: true,
+          minLength: 2,
+          defaultValue: c.name,
+        },
+      ],
+    });
+    if (!res) return;
+    this.api.updateCategory(c.id, { name: res['name'].trim() }).subscribe({
+      next: () => {
+        this.feedback.set(`Category renamed to "${res['name'].trim()}".`);
+        this.load();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Failed to update category.'),
+    });
+  }
+
+  async deleteCategory(c: any): Promise<void> {
+    const ok = await this.modal.confirm({
+      eyebrow: 'DELETE CATEGORY',
+      title: `Delete "${c.name}"?`,
+      subtitle: 'This archives the category safely. Existing products and past orders remain intact.',
+      tone: 'danger',
+      confirmText: 'Delete Category',
+    });
+    if (!ok) return;
+    this.api.deleteCategory(c.id).subscribe({
+      next: () => {
+        this.feedback.set(`Category "${c.name}" deleted.`);
+        this.load();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Failed to delete category.'),
     });
   }
 
@@ -633,13 +688,22 @@ export class ProductsPageComponent implements OnInit {
     }
   }
 
-  archive(id: string): void {
-    this.api.archiveProduct(id).subscribe({
+  async archive(p: any): Promise<void> {
+    const ok = await this.modal.confirm({
+      eyebrow: 'DELETE / ARCHIVE PRODUCT',
+      title: `Delete "${p.name}"?`,
+      subtitle:
+        'This safely removes the product from your active catalog & storefront while preserving past GST invoices and profit reports.',
+      tone: 'danger',
+      confirmText: 'Delete Product',
+    });
+    if (!ok) return;
+    this.api.archiveProduct(p.id).subscribe({
       next: () => {
-        this.feedback.set('Product archived.');
+        this.feedback.set(`Product "${p.name}" removed from active catalog.`);
         this.load();
       },
-      error: (err) => this.error.set(err?.error?.error?.message || 'Failed to archive product.'),
+      error: (err) => this.error.set(err?.error?.error?.message || 'Failed to delete product.'),
     });
   }
 }

@@ -21,6 +21,10 @@ export class TenantAdminApiService {
     return this.http.post<ApiSuccessResponse<any>>(`${this.base}/categories`, payload).pipe(map((r) => r.data));
   }
 
+  updateCategory(id: string, payload: Record<string, unknown>): Observable<any> {
+    return this.http.patch<ApiSuccessResponse<any>>(`${this.base}/categories/${id}`, payload).pipe(map((r) => r.data));
+  }
+
   deleteCategory(id: string): Observable<any> {
     return this.http.delete<ApiSuccessResponse<any>>(`${this.base}/categories/${id}`).pipe(map((r) => r.data));
   }
@@ -166,12 +170,28 @@ export class TenantAdminApiService {
       .pipe(map((r) => r.data));
   }
 
+  updateCustomerStatus(id: string, status: 'ACTIVE' | 'BLOCKED'): Observable<any> {
+    return this.http
+      .patch<ApiSuccessResponse<any>>(`${this.base}/customers/${id}/status`, { status })
+      .pipe(map((r) => r.data));
+  }
+
   listCoupons(): Observable<any[]> {
     return this.http.get<ApiSuccessResponse<any[]>>(`${this.base}/coupons`).pipe(map((r) => r.data));
   }
 
   createCoupon(payload: Record<string, unknown>): Observable<any> {
     return this.http.post<ApiSuccessResponse<any>>(`${this.base}/coupons`, payload).pipe(map((r) => r.data));
+  }
+
+  toggleCoupon(id: string, isActive: boolean): Observable<any> {
+    return this.http
+      .patch<ApiSuccessResponse<any>>(`${this.base}/coupons/${id}/toggle`, { isActive })
+      .pipe(map((r) => r.data));
+  }
+
+  deleteCoupon(id: string): Observable<any> {
+    return this.http.delete<ApiSuccessResponse<any>>(`${this.base}/coupons/${id}`).pipe(map((r) => r.data));
   }
 
   listStaff(): Observable<any[]> {
@@ -184,6 +204,16 @@ export class TenantAdminApiService {
 
   inviteStaff(payload: Record<string, unknown>): Observable<any> {
     return this.http.post<ApiSuccessResponse<any>>(`${this.base}/tenant-memberships`, payload).pipe(map((r) => r.data));
+  }
+
+  updateStaff(id: string, payload: { status?: string; roleIds?: string[] }): Observable<any> {
+    return this.http
+      .patch<ApiSuccessResponse<any>>(`${this.base}/tenant-memberships/${id}`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  removeStaff(id: string): Observable<any> {
+    return this.http.delete<ApiSuccessResponse<any>>(`${this.base}/tenant-memberships/${id}`).pipe(map((r) => r.data));
   }
 
   getStoreSettings(): Observable<any> {

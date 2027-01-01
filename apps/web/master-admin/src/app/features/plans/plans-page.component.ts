@@ -32,7 +32,7 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
         <h1>Subscription Plan Management</h1>
         <p>Create unlimited configurable plans with custom limits, pricing, and feature entitlements.</p>
       </div>
-      <button mat-flat-button color="primary" (click)="showForm.set(!showForm())">
+      <button mat-flat-button color="primary" (click)="toggleCreateBuilder()">
         {{ showForm() ? 'Close Builder' : 'Create Plan' }}
       </button>
     </div>
@@ -42,8 +42,8 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
 
     @if (showForm()) {
       <mat-card class="form-card">
-        <h2>New Subscription Plan</h2>
-        <form [formGroup]="form" (ngSubmit)="createPlan()" class="grid-form">
+        <h2>{{ editingPlanId() ? 'Edit Subscription Plan' : 'New Subscription Plan' }}</h2>
+        <form [formGroup]="form" (ngSubmit)="savePlan()" class="grid-form">
           <mat-form-field appearance="outline"><mat-label>Code (slug)</mat-label><input matInput formControlName="code" placeholder="growth" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Plan Name</mat-label><input matInput formControlName="name" placeholder="Growth" /></mat-form-field>
           <mat-form-field appearance="outline"><mat-label>Monthly Price</mat-label><input matInput type="number" formControlName="monthlyPrice" /></mat-form-field>
@@ -104,6 +104,7 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
                   <td>{{ p._count?.subscriptions ?? 0 }}</td>
                   <td><pvx-ma-status-pill [label]="p.isActive ? 'ACTIVE' : 'INACTIVE'" [variant]="p.isActive ? 'ok' : 'neutral'" /></td>
                   <td class="actions">
+                    <button mat-stroked-button (click)="openEditPlan(p)">Edit</button>
                     <button mat-stroked-button (click)="toggleActive(p)">{{ p.isActive ? 'Deactivate' : 'Activate' }}</button>
                     <button mat-button color="warn" (click)="deletePlan(p)">Delete</button>
                   </td>
@@ -146,6 +147,7 @@ export class PlansPageComponent implements OnInit {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly showForm = signal(false);
+  readonly editingPlanId = signal<string | null>(null);
   readonly plans = signal<PlanDto[]>([]);
   readonly error = signal<string | null>(null);
   readonly feedback = signal<string | null>(null);
@@ -185,42 +187,109 @@ export class PlansPageComponent implements OnInit {
     });
   }
 
-  createPlan(): void {
+  toggleCreateBuilder(): void {
+    if (this.showForm()) {
+      this.showForm.set(false);
+      this.editingPlanId.set(null);
+      return;
+    }
+    this.editingPlanId.set(null);
+    this.form.controls.code.enable();
+    this.form.reset({
+      code: '',
+      name: '',
+      description: '',
+      monthlyPrice: 999,
+      annualPrice: 9990,
+      trialDays: 14,
+      maxProducts: 250,
+      maxStaff: 5,
+      maxOrdersPerMonth: 1000,
+      maxStorageMb: 2048,
+      featCustomDomain: true,
+      featQr: true,
+      featAi: false,
+      featInstagram: true,
+    });
+    this.showForm.set(true);
+  }
+
+  openEditPlan(plan: PlanDto): void {
+    const feat = (key: string) => Boolean(plan.features?.find((f: any) => f.featureKey === key)?.enabled);
+    this.editingPlanId.set(plan.id);
+    this.form.setValue({
+      code: plan.code,
+      name: plan.name,
+      description: plan.description || '',
+      monthlyPrice: Number(plan.monthlyPrice || 0),
+      annualPrice: Number(plan.annualPrice || 0),
+      trialDays: Number(plan.trialDays || 0),
+      maxProducts: Number(plan.maxProducts || 1),
+      maxStaff: Number(plan.maxStaff || 1),
+      maxOrdersPerMonth: Number(plan.maxOrdersPerMonth || 1),
+      maxStorageMb: Number(plan.maxStorageMb || 64),
+      featCustomDomain: feat('CUSTOM_DOMAIN'),
+      featQr: feat('QR_CODES'),
+      featAi: feat('AI_VISUALISATION'),
+      featInstagram: feat('INSTAGRAM_CAMPAIGNS'),
+    });
+    this.form.controls.code.disable();
+    this.showForm.set(true);
+  }
+
+  savePlan(): void {
     if (this.form.invalid) return;
     this.saving.set(true);
     this.error.set(null);
     const v = this.form.getRawValue();
-    this.api
-      .createPlan({
-        code: v.code,
-        name: v.name,
-        description: v.description,
-        monthlyPrice: v.monthlyPrice,
-        annualPrice: v.annualPrice,
-        trialDays: v.trialDays,
-        maxProducts: v.maxProducts,
-        maxStaff: v.maxStaff,
-        maxOrdersPerMonth: v.maxOrdersPerMonth,
-        maxStorageMb: v.maxStorageMb,
-        features: [
-          { featureKey: 'CUSTOM_DOMAIN', enabled: v.featCustomDomain },
-          { featureKey: 'QR_CODES', enabled: v.featQr },
-          { featureKey: 'AI_VISUALISATION', enabled: v.featAi, limitValue: v.featAi ? 25 : 0 },
-          { featureKey: 'INSTAGRAM_CAMPAIGNS', enabled: v.featInstagram },
-        ],
-      })
-      .subscribe({
-        next: () => {
-          this.saving.set(false);
-          this.showForm.set(false);
-          this.feedback.set(`Plan "${v.name}" created.`);
-          this.load();
-        },
-        error: (err) => {
-          this.saving.set(false);
-          this.error.set(err?.error?.error?.message || 'Failed to create plan.');
-        },
-      });
+    const features = [
+      { featureKey: 'CUSTOM_DOMAIN', enabled: v.featCustomDomain },
+      { featureKey: 'QR_CODES', enabled: v.featQr },
+      { featureKey: 'AI_VISUALISATION', enabled: v.featAi, limitValue: v.featAi ? 25 : 0 },
+      { featureKey: 'INSTAGRAM_CAMPAIGNS', enabled: v.featInstagram },
+    ];
+    const editId = this.editingPlanId();
+    const req$ = editId
+      ? this.api.updatePlan(editId, {
+          name: v.name,
+          description: v.description,
+          monthlyPrice: v.monthlyPrice,
+          annualPrice: v.annualPrice,
+          trialDays: v.trialDays,
+          maxProducts: v.maxProducts,
+          maxStaff: v.maxStaff,
+          maxOrdersPerMonth: v.maxOrdersPerMonth,
+          maxStorageMb: v.maxStorageMb,
+          features,
+        })
+      : this.api.createPlan({
+          code: v.code,
+          name: v.name,
+          description: v.description,
+          monthlyPrice: v.monthlyPrice,
+          annualPrice: v.annualPrice,
+          trialDays: v.trialDays,
+          maxProducts: v.maxProducts,
+          maxStaff: v.maxStaff,
+          maxOrdersPerMonth: v.maxOrdersPerMonth,
+          maxStorageMb: v.maxStorageMb,
+          features,
+        });
+
+    req$.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showForm.set(false);
+        this.editingPlanId.set(null);
+        this.form.controls.code.enable();
+        this.feedback.set(`Plan "${v.name}" ${editId ? 'updated' : 'created'}.`);
+        this.load();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.error.set(err?.error?.error?.message || `Failed to ${editId ? 'update' : 'create'} plan.`);
+      },
+    });
   }
 
   toggleActive(plan: PlanDto): void {

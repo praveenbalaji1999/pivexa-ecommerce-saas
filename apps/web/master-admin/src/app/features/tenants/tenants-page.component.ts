@@ -93,6 +93,29 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
       </mat-card>
     }
 
+    @if (editingTenant(); as et) {
+      <mat-card class="form-card edit-card">
+        <div class="edit-head">
+          <h2>Edit Tenant — {{ et.businessName }}</h2>
+          <button mat-stroked-button type="button" (click)="editingTenant.set(null)">Close</button>
+        </div>
+        <form [formGroup]="editForm" (ngSubmit)="saveTenantEdit()" class="grid-form">
+          <mat-form-field appearance="outline"><mat-label>Business Name</mat-label><input matInput formControlName="businessName" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Business Category</mat-label><input matInput formControlName="businessCategory" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Email</mat-label><input matInput type="email" formControlName="email" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Phone</mat-label><input matInput formControlName="phone" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>City</mat-label><input matInput formControlName="city" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>State</mat-label><input matInput formControlName="state" /></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Country</mat-label><input matInput formControlName="country" /></mat-form-field>
+          <div class="form-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="saving() || editForm.invalid">
+              {{ saving() ? 'Saving...' : 'Save Tenant Changes' }}
+            </button>
+          </div>
+        </form>
+      </mat-card>
+    }
+
     <mat-card class="panel">
       <div class="filters" [formGroup]="filterForm">
         <mat-form-field appearance="outline" class="search-field">
@@ -146,6 +169,7 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
                   <td><pvx-ma-status-pill [label]="t.status" [variant]="statusVariant(t.status)" /></td>
                   <td>{{ t.createdAt | date: 'mediumDate' }}</td>
                   <td class="actions">
+                    <button mat-stroked-button (click)="openEditTenant(t)">Edit</button>
                     @if (t.status !== 'ACTIVE') {
                       <button mat-stroked-button (click)="changeStatus(t, 'activate')">Activate</button>
                     }
@@ -183,6 +207,8 @@ import { StatusPillComponent } from '../../shared/components/status-pill.compone
       .banner.success { background: #dcfce7; color: #166534; }
       .banner.error { background: #fee2e2; color: #991b1b; }
       .form-card, .panel { padding: 20px; margin-bottom: 16px; }
+      .edit-card { border: 2px solid #0f172a !important; }
+      .edit-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
       .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
       .form-actions { grid-column: 1 / -1; }
       .filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 12px; }
@@ -206,6 +232,7 @@ export class TenantsPageComponent implements OnInit {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly showCreate = signal(false);
+  readonly editingTenant = signal<TenantListItem | null>(null);
   readonly tenants = signal<TenantListItem[]>([]);
   readonly page = signal(1);
   readonly limit = signal(20);
@@ -231,6 +258,16 @@ export class TenantsPageComponent implements OnInit {
     businessCategory: ['Clothing & Apparel Boutique', Validators.required],
     customBusinessCategory: [''],
     addressLine1: ['', Validators.required],
+    city: ['', Validators.required],
+    state: ['', Validators.required],
+    country: ['India', Validators.required],
+  });
+
+  readonly editForm = this.fb.nonNullable.group({
+    businessName: ['', [Validators.required, Validators.minLength(2)]],
+    businessCategory: ['', [Validators.required, Validators.minLength(2)]],
+    email: ['', [Validators.required, Validators.email]],
+    phone: ['', [Validators.required, Validators.minLength(7)]],
     city: ['', Validators.required],
     state: ['', Validators.required],
     country: ['India', Validators.required],
@@ -299,6 +336,39 @@ export class TenantsPageComponent implements OnInit {
       error: (err) => {
         this.saving.set(false);
         this.error.set(err?.error?.error?.message || 'Failed to register tenant.');
+      },
+    });
+  }
+
+  openEditTenant(t: TenantListItem): void {
+    this.showCreate.set(false);
+    this.editingTenant.set(t);
+    this.editForm.setValue({
+      businessName: t.businessName || '',
+      businessCategory: t.businessCategory || '',
+      email: t.email || '',
+      phone: t.phone || '',
+      city: t.city || '',
+      state: t.state || '',
+      country: t.country || 'India',
+    });
+  }
+
+  saveTenantEdit(): void {
+    const et = this.editingTenant();
+    if (!et || this.editForm.invalid) return;
+    this.saving.set(true);
+    this.error.set(null);
+    this.api.updateTenant(et.id, this.editForm.getRawValue()).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.editingTenant.set(null);
+        this.feedback.set(`Tenant "${et.businessName}" updated.`);
+        this.load();
+      },
+      error: (err) => {
+        this.saving.set(false);
+        this.error.set(err?.error?.error?.message || 'Failed to update tenant.');
       },
     });
   }

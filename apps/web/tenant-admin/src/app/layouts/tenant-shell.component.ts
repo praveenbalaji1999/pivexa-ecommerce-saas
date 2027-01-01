@@ -1,11 +1,15 @@
-import { Component, inject } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { TenantAdminApiService } from '../core/services/tenant-admin-api.service';
 import { TenantAuthService } from '../core/services/tenant-auth.service';
+import { TenantRealtimeService } from '../core/services/tenant-realtime.service';
 
 @Component({
   selector: 'pvx-ta-shell',
   standalone: true,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [DatePipe, RouterOutlet, RouterLink, RouterLinkActive],
   template: `
     <div class="shell">
       <aside class="sidebar">
@@ -41,6 +45,7 @@ import { TenantAuthService } from '../core/services/tenant-auth.service';
             <a routerLink="/inventory" routerLinkActive="active">Inventory</a>
             <a routerLink="/orders" routerLinkActive="active">All Orders &amp; Refunds</a>
             <a routerLink="/customers" routerLinkActive="active">Customers &amp; Coupons</a>
+            <a routerLink="/reviews" routerLinkActive="active">Product Reviews</a>
           </nav>
         </div>
 
@@ -76,6 +81,51 @@ import { TenantAuthService } from '../core/services/tenant-auth.service';
             <span class="role-badge">MERCHANT ADMIN</span>
           </div>
           <div class="top-right">
+            <div class="notif-wrap">
+              <button
+                type="button"
+                class="bell-btn"
+                title="Store Alerts & Notifications"
+                (click)="toggleNotifications()"
+              >
+                <span aria-hidden="true">🔔</span>
+                @if (unreadCount() > 0) {
+                  <span class="bell-badge">{{ unreadCount() > 99 ? '99+' : unreadCount() }}</span>
+                }
+              </button>
+
+              @if (notifOpen()) {
+                <div class="notif-popover">
+                  <div class="notif-head">
+                    <strong>Store Notifications</strong>
+                    <div class="notif-head-actions">
+                      @if (unreadCount() > 0) {
+                        <button type="button" (click)="markAllRead()">Mark all read</button>
+                      }
+                      <button type="button" (click)="notifOpen.set(false)">✕</button>
+                    </div>
+                  </div>
+                  @if (notifLoading()) {
+                    <div class="notif-empty">Loading notifications...</div>
+                  } @else if (notifications().length === 0) {
+                    <div class="notif-empty">All caught up! New order, review &amp; stock alerts appear here.</div>
+                  } @else {
+                    <div class="notif-list">
+                      @for (n of notifications(); track n.id) {
+                        <div class="notif-item" [class.unread]="!n.readAt" (click)="markOneRead(n)">
+                          <div class="notif-title-row">
+                            <strong>{{ n.title }}</strong>
+                            @if (!n.readAt) { <span class="unread-dot"></span> }
+                          </div>
+                          <p>{{ n.body }}</p>
+                          <span class="notif-time">{{ n.createdAt | date: 'short' }}</span>
+                        </div>
+                      }
+                    </div>
+                  }
+                </div>
+              }
+            </div>
             <a [href]="storefrontUrl()" target="_blank" rel="noopener" class="visit-btn">Visit Store ↗</a>
             @if (auth.user(); as user) {
               <div class="user-chip">
@@ -206,6 +256,82 @@ import { TenantAuthService } from '../core/services/tenant-auth.service';
         border-radius: 999px;
       }
       .top-right { display: flex; align-items: center; gap: 12px; }
+      .notif-wrap { position: relative; }
+      .bell-btn {
+        position: relative;
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        cursor: pointer;
+        display: grid;
+        place-items: center;
+        font-size: 16px;
+      }
+      .bell-btn:hover { background: #f8fafc; border-color: #94a3b8; }
+      .bell-badge {
+        position: absolute;
+        top: -5px;
+        right: -5px;
+        min-width: 18px;
+        height: 18px;
+        padding: 0 5px;
+        border-radius: 999px;
+        background: #dc2626;
+        color: #ffffff;
+        font-size: 10px;
+        font-weight: 800;
+        display: grid;
+        place-items: center;
+      }
+      .notif-popover {
+        position: absolute;
+        top: 44px;
+        right: 0;
+        width: 340px;
+        max-width: calc(100vw - 24px);
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 14px;
+        box-shadow: 0 20px 50px rgba(15, 23, 42, 0.18);
+        z-index: 60;
+        overflow: hidden;
+      }
+      .notif-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 12px 14px;
+        border-bottom: 1px solid #e2e8f0;
+        background: #f8fafc;
+      }
+      .notif-head strong { font-size: 13.5px; color: #0f172a; }
+      .notif-head-actions { display: flex; gap: 8px; align-items: center; }
+      .notif-head-actions button {
+        background: none;
+        border: none;
+        color: #2563eb;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        font-family: inherit;
+      }
+      .notif-list { max-height: 360px; overflow-y: auto; }
+      .notif-item {
+        padding: 11px 14px;
+        border-bottom: 1px solid #f1f5f9;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+      .notif-item:hover { background: #f8fafc; }
+      .notif-item.unread { background: #f0fdf4; }
+      .notif-title-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+      .notif-title-row strong { font-size: 13px; color: #0f172a; }
+      .unread-dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; flex-shrink: 0; }
+      .notif-item p { margin: 4px 0; font-size: 12.5px; color: #475569; line-height: 1.4; }
+      .notif-time { font-size: 11px; color: #94a3b8; }
+      .notif-empty { padding: 22px 16px; text-align: center; font-size: 12.5px; color: #64748b; }
       .visit-btn {
         background: #f8fafc;
         border: 1px solid #cbd5e1;
@@ -255,8 +381,81 @@ import { TenantAuthService } from '../core/services/tenant-auth.service';
     `,
   ],
 })
-export class TenantShellComponent {
+export class TenantShellComponent implements OnInit, OnDestroy {
   readonly auth = inject(TenantAuthService);
+  private readonly api = inject(TenantAdminApiService);
+  private readonly realtime = inject(TenantRealtimeService);
+  private sub?: Subscription;
+
+  readonly notifOpen = signal(false);
+  readonly notifLoading = signal(false);
+  readonly unreadCount = signal(0);
+  readonly notifications = signal<any[]>([]);
+
+  ngOnInit(): void {
+    this.refreshUnreadCount();
+    this.sub = this.realtime.events$.subscribe((evt) => {
+      if (evt.type !== 'CONNECTED') {
+        this.refreshUnreadCount();
+        if (this.notifOpen()) this.loadNotifications();
+      }
+    });
+  }
+
+  ngOnDestroy(): void {
+    this.sub?.unsubscribe();
+  }
+
+  refreshUnreadCount(): void {
+    this.api.getUnreadNotificationsCount().subscribe({
+      next: (res) => this.unreadCount.set(Number(res?.unreadCount || 0)),
+      error: () => {},
+    });
+  }
+
+  toggleNotifications(): void {
+    const next = !this.notifOpen();
+    this.notifOpen.set(next);
+    if (next) {
+      this.loadNotifications();
+    }
+  }
+
+  loadNotifications(): void {
+    this.notifLoading.set(true);
+    this.api.listNotifications().subscribe({
+      next: (list) => {
+        this.notifications.set(list || []);
+        this.unreadCount.set((list || []).filter((n) => !n.readAt).length);
+        this.notifLoading.set(false);
+      },
+      error: () => this.notifLoading.set(false),
+    });
+  }
+
+  markOneRead(n: any): void {
+    if (n.readAt) return;
+    this.api.markNotificationRead(n.id).subscribe({
+      next: () => {
+        this.notifications.set(
+          this.notifications().map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)),
+        );
+        this.unreadCount.set(Math.max(0, this.unreadCount() - 1));
+      },
+      error: () => {},
+    });
+  }
+
+  markAllRead(): void {
+    this.api.markAllNotificationsRead().subscribe({
+      next: () => {
+        const now = new Date().toISOString();
+        this.notifications.set(this.notifications().map((x) => ({ ...x, readAt: x.readAt || now })));
+        this.unreadCount.set(0);
+      },
+      error: () => {},
+    });
+  }
 
   storeName(): string {
     return this.auth.user()?.memberships?.[0]?.businessName || 'Merchant Workspace';

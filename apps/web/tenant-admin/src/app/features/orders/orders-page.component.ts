@@ -9,6 +9,7 @@ import { PivexaModalService } from '../../shared/components/pivexa-modal.service
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
 import { resolveProductThumb } from '../../shared/utils/media.util';
 import { printHtmlDirectly } from '../../shared/utils/print.util';
+import { openWhatsAppBill } from '../../shared/utils/whatsapp.util';
 
 @Component({
   selector: 'pvx-ta-orders',
@@ -79,6 +80,7 @@ import { printHtmlDirectly } from '../../shared/utils/print.util';
                 <td>{{ o.createdAt | date: 'short' }}</td>
                 <td class="actions">
                   <button mat-stroked-button color="primary" (click)="printOrderDocument(o.id, 'INVOICE')">Invoice</button>
+                  <button mat-stroked-button class="wa-btn" (click)="shareOnWhatsApp(o.id)">WhatsApp</button>
                   @if (!isOfflinePos(o)) {
                     <button mat-stroked-button (click)="printOrderDocument(o.id, 'PACKING_SLIP')">Packing Slip</button>
                   }
@@ -121,6 +123,7 @@ import { printHtmlDirectly } from '../../shared/utils/print.util';
       .banner.err { background: #fee2e2; color: #991b1b; }
       .panel { padding: 20px; }
       .actions { display: flex; gap: 6px; flex-wrap: wrap; }
+      .wa-btn { color: #15803d !important; border-color: #86efac !important; }
       .item-thumbs { display: flex; align-items: center; gap: 5px; }
       .mini-thumb { width: 30px; height: 36px; object-fit: cover; border-radius: 6px; border: 1px solid #e2e8f0; }
       .empty { color: #64748b; font-size: 13px; }
@@ -206,6 +209,33 @@ export class OrdersPageComponent implements OnInit {
         printHtmlDirectly(html);
       },
       error: (err) => this.error.set(err?.error?.error?.message || 'Unable to load order details for printing.'),
+    });
+  }
+
+  shareOnWhatsApp(orderId: string): void {
+    this.error.set(null);
+    this.api.getOrderDetail(orderId).subscribe({
+      next: (order) => {
+        openWhatsAppBill({
+          storeName: this.storeSettings()?.storeName || 'PIVEXA Store',
+          orderNumber: order.orderNumber,
+          channel: this.isOfflinePos(order) ? 'IN-STORE POS' : 'ONLINE',
+          customerName: order.customer?.fullName || order.shippingAddressJson?.recipientName,
+          customerPhone: order.customer?.phone || order.shippingAddressJson?.phone,
+          currency: order.currency || this.storeSettings()?.currency || 'INR',
+          createdAt: order.createdAt,
+          orderStatus: order.orderStatus,
+          paymentStatus: order.paymentStatus,
+          trackingNumber: order.trackingNumber,
+          shippingCarrier: order.shippingCarrier,
+          subtotal: order.subtotalAmount,
+          discountAmount: order.discountAmount,
+          taxAmount: order.taxAmount,
+          totalAmount: order.totalAmount,
+          items: order.items || [],
+        });
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Unable to load order details for WhatsApp.'),
     });
   }
 

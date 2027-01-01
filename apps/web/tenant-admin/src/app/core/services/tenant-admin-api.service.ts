@@ -302,4 +302,97 @@ export class TenantAdminApiService {
       .post<ApiSuccessResponse<any>>(`${this.base}/instagram-campaigns`, payload)
       .pipe(map((r) => r.data));
   }
+
+  // --- Custom Domains ---
+  listDomains(): Observable<any[]> {
+    return this.http.get<ApiSuccessResponse<any[]>>(`${this.base}/tenant-domains`).pipe(map((r) => r.data));
+  }
+
+  addCustomDomain(domain: string): Observable<any> {
+    return this.http.post<ApiSuccessResponse<any>>(`${this.base}/tenant-domains`, { domain }).pipe(map((r) => r.data));
+  }
+
+  verifyDomain(id: string): Observable<any> {
+    return this.http.post<ApiSuccessResponse<any>>(`${this.base}/tenant-domains/${id}/verify`, {}).pipe(map((r) => r.data));
+  }
+
+  setPrimaryDomain(id: string): Observable<any> {
+    return this.http.post<ApiSuccessResponse<any>>(`${this.base}/tenant-domains/${id}/primary`, {}).pipe(map((r) => r.data));
+  }
+
+  removeDomain(id: string): Observable<any> {
+    return this.http.delete<ApiSuccessResponse<any>>(`${this.base}/tenant-domains/${id}`).pipe(map((r) => r.data));
+  }
+
+  // --- Reviews Moderation ---
+  listReviews(): Observable<any[]> {
+    return this.http.get<ApiSuccessResponse<any[]>>(`${this.base}/reviews`).pipe(map((r) => r.data));
+  }
+
+  moderateReview(id: string, status: 'APPROVED' | 'REJECTED'): Observable<any> {
+    return this.http
+      .patch<ApiSuccessResponse<any>>(`${this.base}/reviews/${id}/moderate`, { status })
+      .pipe(map((r) => r.data));
+  }
+
+  // --- Self-Service Subscription & Invoices ---
+  listPublicPlans(): Observable<any[]> {
+    return this.http.get<ApiSuccessResponse<any[]>>(`${this.base}/plans/public`).pipe(map((r) => r.data));
+  }
+
+  changeSubscriptionPlan(planId: string, billingCycle: 'MONTHLY' | 'ANNUAL'): Observable<any> {
+    return this.http
+      .post<ApiSuccessResponse<any>>(`${this.base}/subscriptions/change-plan`, { planId, billingCycle })
+      .pipe(map((r) => r.data));
+  }
+
+  cancelSubscription(cancelAtPeriodEnd = true): Observable<any> {
+    return this.http
+      .post<ApiSuccessResponse<any>>(`${this.base}/subscriptions/cancel`, { cancelAtPeriodEnd })
+      .pipe(map((r) => r.data));
+  }
+
+  listMySubscriptionInvoices(page = 1, limit = 10): Observable<PaginatedResult<any>> {
+    const params = new HttpParams().set('page', String(page)).set('limit', String(limit));
+    return this.http
+      .get<ApiSuccessResponse<PaginatedResult<any>>>(`${this.base}/platform-billing/invoices/tenant`, { params })
+      .pipe(map((r) => r.data));
+  }
+
+  // --- Notifications ---
+  listNotifications(): Observable<any[]> {
+    return this.http.get<ApiSuccessResponse<any[]>>(`${this.base}/notifications`).pipe(map((r) => r.data));
+  }
+
+  getUnreadNotificationsCount(): Observable<{ unreadCount: number }> {
+    return this.http
+      .get<ApiSuccessResponse<{ unreadCount: number }>>(`${this.base}/notifications/unread-count`)
+      .pipe(map((r) => r.data));
+  }
+
+  markNotificationRead(id: string): Observable<any> {
+    return this.http.patch<ApiSuccessResponse<any>>(`${this.base}/notifications/${id}/read`, {}).pipe(map((r) => r.data));
+  }
+
+  markAllNotificationsRead(): Observable<any> {
+    return this.http.post<ApiSuccessResponse<any>>(`${this.base}/notifications/read-all`, {}).pipe(map((r) => r.data));
+  }
+
+  // --- QR Lookup for POS Scanner ---
+  resolveQrToken(token: string): Observable<any> {
+    return this.http
+      .get<ApiSuccessResponse<any>>(`${this.base}/qr/scan/${encodeURIComponent(token)}`)
+      .pipe(map((r) => r.data));
+  }
+
+  // --- Password Recovery ---
+  forgotPassword(email: string): Observable<any> {
+    return this.http.post<ApiSuccessResponse<any>>(`${this.base}/auth/forgot-password`, { email }).pipe(map((r) => r.data));
+  }
+
+  resetPassword(token: string, newPassword: string): Observable<any> {
+    return this.http
+      .post<ApiSuccessResponse<any>>(`${this.base}/auth/reset-password`, { token, newPassword })
+      .pipe(map((r) => r.data));
+  }
 }

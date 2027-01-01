@@ -1,0 +1,37 @@
+# PIVEXA TECHNOLOGIES — Render.com Blueprint (Free / Starter Demo API Deployment)
+# Keep the entire monorepo together — no code separation needed!
+services:
+  - type: web
+    name: pivexa-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci && npm run build --workspace=@pivexa/api-contracts && npm run db:generate && npm run build:api
+    startCommand: npm run db:migrate:deploy && node apps/api/dist/main.js
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: API_PREFIX
+        value: api/v1
+      - key: STORAGE_DRIVER
+        value: local
+      - key: DATABASE_URL
+        sync: false # Paste your Neon.tech PostgreSQL connection string here
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CREDENTIALS_ENCRYPTION_KEY
+        sync: false # Paste a 64-character hex key (run: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+      - key: CORS_ORIGINS
+        value: "*"
+      - key: PLATFORM_BASE_DOMAIN
+        value: pivexa.local
+      - key: AI_VISUALISATION_ENABLED
+        value: "true"
+      - key: AI_VISUALISATION_API_URL
+        value: hf-space:yisol/IDM-VTON
+      - key: AI_VISUALISATION_API_KEY
+        sync: false # Optional: paste your Hugging Face token for live AI Try-On

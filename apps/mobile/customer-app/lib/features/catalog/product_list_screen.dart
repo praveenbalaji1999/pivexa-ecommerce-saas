@@ -61,6 +61,8 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                     final price = p['discountPrice'] ?? p['sellingPrice'] ?? 0;
                     final selling = p['sellingPrice'];
                     final hasDiscount = p['discountPrice'] != null && selling != null && p['discountPrice'] != selling;
+                    final availStock = (p['availableStock'] as num?)?.toInt() ?? 1;
+                    final isOutOfStock = (p['isOutOfStock'] as bool?) ?? (availStock <= 0);
 
                     return InkWell(
                       onTap: () => context.push('/product/${p['slug']}'),
@@ -124,6 +126,22 @@ class _ProductListScreenState extends ConsumerState<ProductListScreen> {
                                           ),
                                         ),
                                       ],
+                                      const Spacer(),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: isOutOfStock ? const Color(0xFFFEF2F2) : const Color(0xFFECFDF5),
+                                          borderRadius: BorderRadius.circular(999),
+                                        ),
+                                        child: Text(
+                                          isOutOfStock ? 'Out of Stock' : '$availStock left',
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: isOutOfStock ? const Color(0xFF991B1B) : const Color(0xFF065F46),
+                                          ),
+                                        ),
+                                      ),
                                     ],
                                   ),
                                 ],

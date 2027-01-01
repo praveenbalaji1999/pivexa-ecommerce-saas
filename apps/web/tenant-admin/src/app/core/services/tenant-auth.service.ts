@@ -70,6 +70,24 @@ export class TenantAuthService {
       );
   }
 
+  forgotPassword(email: string): Observable<{ message: string; devResetToken?: string }> {
+    return this.http
+      .post<ApiSuccessResponse<{ message: string; devResetToken?: string }>>(
+        `${environment.apiBaseUrl}/auth/forgot-password`,
+        { email },
+      )
+      .pipe(map((r) => r.data));
+  }
+
+  resetPassword(token: string, newPassword: string): Observable<{ reset: true }> {
+    return this.http
+      .post<ApiSuccessResponse<{ reset: true }>>(`${environment.apiBaseUrl}/auth/reset-password`, {
+        token,
+        newPassword,
+      })
+      .pipe(map((r) => r.data));
+  }
+
   logout(): void {
     if (this._token()) {
       this.http.post(`${environment.apiBaseUrl}/auth/logout`, {}).subscribe({ error: () => {} });

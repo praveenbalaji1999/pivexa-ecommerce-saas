@@ -52,11 +52,13 @@ class StorefrontRepository {
   Future<List<dynamic>> listProducts({
     String? search,
     String? categoryId,
+    int page = 1,
     int limit = 24,
   }) async {
     final res = await _dio.get<Map<String, dynamic>>(
       '/products/storefront',
       queryParameters: {
+        'page': page,
         'limit': limit,
         if (search != null && search.isNotEmpty) 'search': search,
         if (categoryId != null && categoryId.isNotEmpty) 'categoryId': categoryId,
@@ -64,6 +66,11 @@ class StorefrontRepository {
     );
     final data = res.data?['data'] as Map<String, dynamic>?;
     return (data?['items'] as List<dynamic>?) ?? [];
+  }
+
+  Future<Map<String, dynamic>> listProductReviews(String productId) async {
+    final res = await _dio.get<Map<String, dynamic>>('/reviews/product/$productId');
+    return (res.data?['data'] as Map<String, dynamic>?) ?? {};
   }
 
   Future<Map<String, dynamic>> getProductBySlug(String slug) async {

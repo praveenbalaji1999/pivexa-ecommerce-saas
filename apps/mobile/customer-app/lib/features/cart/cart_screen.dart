@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/state/app_providers.dart';
 import '../../shared/theme/pivexa_theme.dart';
 import '../../shared/widgets/async_state_view.dart';
@@ -59,6 +60,12 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                         itemBuilder: (_, idx) {
                           final item = items[idx] as Map<String, dynamic>;
                           final prod = item['product'] as Map<String, dynamic>?;
+                          final variant = item['variant'] as Map<String, dynamic>?;
+                          final variantText = [
+                            if (variant?['colour'] != null && variant!['colour'].toString().isNotEmpty) variant['colour'].toString(),
+                            if (variant?['size'] != null && variant!['size'].toString().isNotEmpty) 'Size ${variant['size']}',
+                          ].join(' · ');
+                          final imgUrl = AppConfig.resolveProductImage(prod);
                           return Container(
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
@@ -68,14 +75,20 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                             ),
                             child: Row(
                               children: [
-                                Container(
-                                  width: 56,
-                                  height: 68,
-                                  decoration: BoxDecoration(
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(10),
+                                  child: Container(
+                                    width: 56,
+                                    height: 68,
                                     color: const Color(0xFFF5F3EF),
-                                    borderRadius: BorderRadius.circular(10),
+                                    child: imgUrl != null
+                                        ? Image.network(
+                                            imgUrl,
+                                            fit: BoxFit.cover,
+                                            errorBuilder: (_, __, ___) => const Icon(Icons.inventory_2_outlined, color: Color(0xFF94A3B8)),
+                                          )
+                                        : const Icon(Icons.inventory_2_outlined, color: Color(0xFF94A3B8)),
                                   ),
-                                  child: const Icon(Icons.checkroom_outlined, color: Color(0xFF94A3B8)),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -86,6 +99,10 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                                         prod?['name']?.toString() ?? '',
                                         style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
                                       ),
+                                      if (variantText.isNotEmpty) ...[
+                                        const SizedBox(height: 2),
+                                        Text(variantText, style: const TextStyle(color: PivexaTheme.accent, fontSize: 12, fontWeight: FontWeight.w600)),
+                                      ],
                                       const SizedBox(height: 4),
                                       Text('Qty: ${item['quantity']}', style: const TextStyle(color: PivexaTheme.muted, fontSize: 12.5)),
                                     ],

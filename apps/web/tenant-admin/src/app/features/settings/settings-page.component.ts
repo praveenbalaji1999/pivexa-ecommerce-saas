@@ -1,4 +1,4 @@
-import { DatePipe } from '@angular/common';
+import { CurrencyPipe, DatePipe } from '@angular/common';
 import { HttpEventType } from '@angular/common/http';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { FormBuilder, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -9,6 +9,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TenantAdminApiService } from '../../core/services/tenant-admin-api.service';
+import { PivexaModalService } from '../../shared/components/pivexa-modal.service';
 import { prepareImageForUpload, resolveAssetUrl } from '../../shared/utils/media.util';
 
 export type HeroMediaType = 'IMAGE' | 'VIDEO';
@@ -73,6 +74,7 @@ const DEFAULT_BANNER: StoreBannerConfig = {
   selector: 'pvx-ta-settings',
   standalone: true,
   imports: [
+    CurrencyPipe,
     DatePipe,
     FormsModule,
     ReactiveFormsModule,
@@ -470,11 +472,149 @@ const DEFAULT_BANNER: StoreBannerConfig = {
       </form>
     </mat-card>
 
+    <!-- CUSTOM DOMAIN MANAGER -->
+    <mat-card class="panel">
+      <span class="eyebrow">WHITE-LABEL STOREFRONT ADDRESS</span>
+      <h2>Custom Domain Manager</h2>
+      <p class="hint">
+        Connect your own domain (e.g. <code>www.yourbrand.in</code> or <code>yourshop.com</code>) so no PIVEXA branding appears in your store URL. Available on paid plans (Starter &amp; above).
+      </p>
+      <div class="dns-tip">
+        <strong>DNS Setup:</strong> In your domain registrar (Cloudflare, GoDaddy, Namecheap, Porkbun), add a
+        <code>CNAME</code> record pointing your domain to your PIVEXA storefront host, then click <strong>Verify DNS</strong> below.
+      </div>
+      <div class="domain-add-row">
+        <mat-form-field appearance="outline" class="grow">
+          <mat-label>Custom Domain (e.g. shop.yourbrand.in)</mat-label>
+          <input matInput [(ngModel)]="newCustomDomain" placeholder="www.yourbrand.in" />
+        </mat-form-field>
+        <button mat-flat-button color="primary" type="button" [disabled]="!newCustomDomain.trim()" (click)="addCustomDomain()">
+          Add Domain
+        </button>
+      </div>
+      @if (domains().length > 0) {
+        <table class="tbl">
+          <thead><tr><th>Domain</th><th>Type</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>
+            @for (d of domains(); track d.id) {
+              <tr>
+                <td>
+                  <strong>{{ d.domain }}</strong>
+                  @if (d.isPrimary) { <span class="badge-ok">PRIMARY</span> }
+                </td>
+                <td>{{ d.type }}</td>
+                <td>
+                  <span [class]="d.verifiedAt ? 'badge-ok' : 'badge-warn'">
+                    {{ d.verifiedAt ? 'VERIFIED' : 'PENDING DNS' }}
+                  </span>
+                </td>
+                <td class="dom-acts">
+                  @if (!d.verifiedAt) {
+                    <button type="button" class="mini-btn" (click)="verifyDomain(d)">Verify DNS</button>
+                  }
+                  @if (d.verifiedAt && !d.isPrimary) {
+                    <button type="button" class="mini-btn" (click)="setPrimaryDomain(d)">Set Primary</button>
+                  }
+                  @if (!d.isPrimary && d.type === 'CUSTOM_DOMAIN') {
+                    <button type="button" class="mini-btn danger" (click)="removeDomain(d)">Remove</button>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </mat-card>
+
+    <!-- SELF-SERVICE SUBSCRIPTION, PLAN UPGRADE & SAAS INVOICES -->
     @if (subscription(); as sub) {
       <mat-card class="panel">
-        <h2>Subscription &amp; Plan Usage</h2>
-        <p>Plan: <strong>{{ sub.subscription?.plan?.name || 'None' }}</strong> · Status: <strong>{{ sub.subscription?.status || 'NONE' }}</strong> · Period ends: {{ sub.subscription?.currentPeriodEnd | date: 'mediumDate' }}</p>
-        <p class="hint">Usage: {{ sub.usage?.productsCount }}/{{ sub.subscription?.plan?.maxProducts }} products · {{ sub.usage?.staffCount }}/{{ sub.subscription?.plan?.maxStaff }} staff · {{ sub.usage?.ordersThisMonth }}/{{ sub.subscription?.plan?.maxOrdersPerMonth }} monthly orders</p>
+        <div class="sub-head">
+          <div>
+            <span class="eyebrow">PIVEXA SAAS SUBSCRIPTION</span>
+            <h2>Plan, Usage, Upgrade &amp; Invoices</h2>
+            <p class="hint">
+              Active Plan: <strong>{{ sub.subscription?.plan?.name || 'None' }}</strong> ·
+              Status: <strong>{{ sub.subscription?.status || 'NONE' }}</strong> ·
+              Renews / Ends: <strong>{{ sub.subscription?.currentPeriodEnd | date: 'mediumDate' }}</strong>
+            </p>
+          </div>
+          <div class="cycle-toggle">
+            <button type="button" [class.active]="billingCycle() === 'MONTHLY'" (click)="billingCycle.set('MONTHLY')">Monthly</button>
+            <button type="button" [class.active]="billingCycle() === 'ANNUAL'" (click)="billingCycle.set('ANNUAL')">Annual (Save ~17%)</button>
+            @if (sub.subscription && sub.subscription.status !== 'CANCELLED') {
+              <button type="button" class="mini-btn danger" (click)="cancelPlan()">Cancel Plan</button>
+            }
+          </div>
+        </div>
+
+        <div class="usage-strip">
+          <div class="u-box">
+            <span>Products</span>
+            <strong>{{ sub.usage?.productsCount ?? 0 }} / {{ sub.subscription?.plan?.maxProducts ?? '—' }}</strong>
+          </div>
+          <div class="u-box">
+            <span>Staff Seats</span>
+            <strong>{{ sub.usage?.staffCount ?? 0 }} / {{ sub.subscription?.plan?.maxStaff ?? '—' }}</strong>
+          </div>
+          <div class="u-box">
+            <span>Orders This Month</span>
+            <strong>{{ sub.usage?.ordersThisMonth ?? 0 }} / {{ sub.subscription?.plan?.maxOrdersPerMonth ?? '—' }}</strong>
+          </div>
+        </div>
+
+        @if (publicPlans().length > 0) {
+          <div class="plans-grid">
+            @for (pl of publicPlans(); track pl.id) {
+              <div class="plan-card" [class.current]="sub.subscription?.plan?.id === pl.id">
+                <div class="pl-top">
+                  <strong>{{ pl.name }}</strong>
+                  @if (sub.subscription?.plan?.id === pl.id) {
+                    <span class="badge-ok">CURRENT</span>
+                  }
+                </div>
+                <div class="pl-price">
+                  {{ (billingCycle() === 'ANNUAL' ? pl.annualPrice : pl.monthlyPrice) | currency: pl.currency : 'symbol' : '1.0-0' }}
+                  <span>/ {{ billingCycle() === 'ANNUAL' ? 'year' : 'month' }}</span>
+                </div>
+                <p class="pl-desc">{{ pl.description }}</p>
+                <ul class="pl-limits">
+                  <li>Up to {{ pl.maxProducts }} products</li>
+                  <li>Up to {{ pl.maxStaff }} staff members</li>
+                  <li>Up to {{ pl.maxOrdersPerMonth }} orders / month</li>
+                  <li>{{ pl.maxStorageMb }} MB media storage</li>
+                </ul>
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="button"
+                  [disabled]="sub.subscription?.plan?.id === pl.id"
+                  (click)="switchPlan(pl)"
+                >
+                  {{ sub.subscription?.plan?.id === pl.id ? 'Active Plan' : 'Select ' + pl.name }}
+                </button>
+              </div>
+            }
+          </div>
+        }
+
+        @if (subInvoices().length > 0) {
+          <h3 style="margin: 22px 0 8px; font-size: 15px;">Your PIVEXA Subscription Invoices</h3>
+          <table class="tbl">
+            <thead><tr><th>Invoice #</th><th>Amount</th><th>Status</th><th>Due Date</th><th>Paid At</th></tr></thead>
+            <tbody>
+              @for (inv of subInvoices(); track inv.id) {
+                <tr>
+                  <td><code>{{ inv.invoiceNumber }}</code></td>
+                  <td><strong>{{ inv.totalAmount | currency: inv.currency : 'symbol' : '1.0-2' }}</strong></td>
+                  <td><span [class]="inv.status === 'PAID' ? 'badge-ok' : 'badge-warn'">{{ inv.status }}</span></td>
+                  <td>{{ inv.dueDate | date: 'mediumDate' }}</td>
+                  <td>{{ inv.paidAt ? (inv.paidAt | date: 'mediumDate') : '—' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        }
       </mat-card>
     }
   `,
@@ -563,6 +703,28 @@ const DEFAULT_BANNER: StoreBannerConfig = {
       .grid-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
       .full { grid-column: 1 / -1; }
       .checks { display: flex; gap: 16px; }
+      .dns-tip { background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; border-radius: 10px; padding: 10px 14px; font-size: 12.5px; margin-bottom: 12px; }
+      .domain-add-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+      .grow { flex: 1; min-width: 240px; }
+      .dom-acts { display: flex; gap: 6px; flex-wrap: wrap; }
+      .badge-ok { background: #dcfce7; color: #166534; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; margin-left: 6px; }
+      .badge-warn { background: #fef3c7; color: #92400e; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+      .sub-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; flex-wrap: wrap; margin-bottom: 14px; }
+      .cycle-toggle { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+      .cycle-toggle button:not(.mini-btn) { border: 1px solid #cbd5e1; background: #fff; border-radius: 9px; padding: 7px 12px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+      .cycle-toggle button.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+      .usage-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 18px; }
+      .u-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 11px 14px; }
+      .u-box span { display: block; font-size: 11px; font-weight: 700; color: #64748b; text-transform: uppercase; }
+      .u-box strong { font-size: 17px; font-weight: 800; color: #0f172a; }
+      .plans-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+      .plan-card { border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px; background: #fff; }
+      .plan-card.current { border-color: #059669; background: #f0fdf4; }
+      .pl-top { display: flex; justify-content: space-between; align-items: center; }
+      .pl-price { font-size: 22px; font-weight: 800; color: #0f172a; }
+      .pl-price span { font-size: 12px; font-weight: 600; color: #64748b; }
+      .pl-desc { margin: 0; font-size: 12px; color: #64748b; }
+      .pl-limits { margin: 0 0 8px; padding-left: 18px; font-size: 12px; color: #334155; display: flex; flex-direction: column; gap: 4px; flex: 1; }
       @media (max-width: 760px) { .live-preview.prev-split { grid-template-columns: 1fr; } }
     `,
   ],
@@ -570,8 +732,13 @@ const DEFAULT_BANNER: StoreBannerConfig = {
 export class SettingsPageComponent implements OnInit {
   private readonly api = inject(TenantAdminApiService);
   private readonly fb = inject(FormBuilder);
+  private readonly modal = inject(PivexaModalService);
 
   readonly subscription = signal<any>(null);
+  readonly domains = signal<any[]>([]);
+  readonly publicPlans = signal<any[]>([]);
+  readonly subInvoices = signal<any[]>([]);
+  readonly billingCycle = signal<'MONTHLY' | 'ANNUAL'>('MONTHLY');
   readonly feedback = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly uploadingMedia = signal(false);
@@ -579,6 +746,7 @@ export class SettingsPageComponent implements OnInit {
   readonly savingBanner = signal(false);
   readonly previewIndex = signal(0);
 
+  newCustomDomain = '';
   newVideoUrl = '';
   newImageUrl = '';
   banner: StoreBannerConfig = { ...DEFAULT_BANNER, videoSlides: [], imageSlides: [] };
@@ -624,9 +792,117 @@ export class SettingsPageComponent implements OnInit {
       },
       error: () => {},
     });
+    this.loadSubscriptionAndDomains();
+  }
+
+  private loadSubscriptionAndDomains(): void {
     this.api.getCurrentSubscription().subscribe({
       next: (s) => this.subscription.set(s),
       error: () => {},
+    });
+    this.api.listDomains().subscribe({
+      next: (list) => this.domains.set(list || []),
+      error: () => {},
+    });
+    this.api.listPublicPlans().subscribe({
+      next: (plans) => this.publicPlans.set(plans || []),
+      error: () => {},
+    });
+    this.api.listMySubscriptionInvoices().subscribe({
+      next: (inv) => this.subInvoices.set(inv?.items || []),
+      error: () => {},
+    });
+  }
+
+  addCustomDomain(): void {
+    const domain = this.newCustomDomain.trim().toLowerCase();
+    if (!domain) return;
+    this.error.set(null);
+    this.api.addCustomDomain(domain).subscribe({
+      next: () => {
+        this.newCustomDomain = '';
+        this.feedback.set(`Custom domain "${domain}" added! Point your CNAME DNS record and click Verify DNS.`);
+        this.loadSubscriptionAndDomains();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Custom domains require an eligible paid plan.'),
+    });
+  }
+
+  verifyDomain(d: any): void {
+    this.error.set(null);
+    this.api.verifyDomain(d.id).subscribe({
+      next: () => {
+        this.feedback.set(`Domain "${d.domain}" verified!`);
+        this.loadSubscriptionAndDomains();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Domain verification failed.'),
+    });
+  }
+
+  setPrimaryDomain(d: any): void {
+    this.error.set(null);
+    this.api.setPrimaryDomain(d.id).subscribe({
+      next: () => {
+        this.feedback.set(`"${d.domain}" is now your primary storefront domain.`);
+        this.loadSubscriptionAndDomains();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Unable to set primary domain.'),
+    });
+  }
+
+  async removeDomain(d: any): Promise<void> {
+    const ok = await this.modal.confirm({
+      eyebrow: 'CUSTOM DOMAINS',
+      title: `Remove ${d.domain}?`,
+      subtitle: 'Storefront traffic to this custom domain will stop resolving to your store.',
+      tone: 'danger',
+      confirmText: 'Remove Domain',
+    });
+    if (!ok) return;
+    this.api.removeDomain(d.id).subscribe({
+      next: () => {
+        this.feedback.set(`Domain "${d.domain}" removed.`);
+        this.loadSubscriptionAndDomains();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Unable to remove domain.'),
+    });
+  }
+
+  async switchPlan(pl: any): Promise<void> {
+    const price = this.billingCycle() === 'ANNUAL' ? pl.annualPrice : pl.monthlyPrice;
+    const ok = await this.modal.confirm({
+      eyebrow: 'SUBSCRIPTION CHANGE',
+      title: `Switch to ${pl.name}?`,
+      subtitle: `Billing cycle: ${this.billingCycle()} (${pl.currency} ${price}). A PIVEXA subscription invoice will be generated.`,
+      tone: 'info',
+      confirmText: `Confirm ${pl.name}`,
+    });
+    if (!ok) return;
+    this.error.set(null);
+    this.api.changeSubscriptionPlan(pl.id, this.billingCycle()).subscribe({
+      next: () => {
+        this.feedback.set(`Plan updated to "${pl.name}" (${this.billingCycle()}). Check your invoices below.`);
+        this.loadSubscriptionAndDomains();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Unable to change subscription plan.'),
+    });
+  }
+
+  async cancelPlan(): Promise<void> {
+    const ok = await this.modal.confirm({
+      eyebrow: 'CANCEL SUBSCRIPTION',
+      title: 'Cancel your PIVEXA subscription?',
+      subtitle: 'Your store remains active until the end of your current billing period, followed by a 30-day data export window.',
+      tone: 'danger',
+      confirmText: 'Cancel at Period End',
+    });
+    if (!ok) return;
+    this.api.cancelSubscription(true).subscribe({
+      next: () => {
+        this.feedback.set('Subscription scheduled for cancellation at period end.');
+        this.loadSubscriptionAndDomains();
+      },
+      error: (err) => this.error.set(err?.error?.error?.message || 'Unable to cancel subscription.'),
     });
   }
 

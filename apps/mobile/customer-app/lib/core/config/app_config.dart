@@ -30,20 +30,27 @@ class AppConfig {
   }
 
   static String? resolveProductImage(Map<String, dynamic>? product) {
-    if (product == null) return null;
+    final all = resolveAllProductImages(product);
+    return all.isNotEmpty ? all.first : null;
+  }
+
+  static List<String> resolveAllProductImages(Map<String, dynamic>? product) {
+    if (product == null) return const [];
     final imgs = product['images'] as List<dynamic>?;
-    if (imgs != null && imgs.isNotEmpty) {
-      final first = imgs.first as Map<String, dynamic>?;
+    if (imgs == null || imgs.isEmpty) return const [];
+    final results = <String>[];
+    for (final raw in imgs) {
+      final item = raw as Map<String, dynamic>?;
+      if (item == null) continue;
       final storageKey =
-          (first?['fileAsset'] as Map<String, dynamic>?)?['storageKey']
-              ?.toString();
+          (item['fileAsset'] as Map<String, dynamic>?)?['storageKey']?.toString();
       if (storageKey != null && storageKey.isNotEmpty) {
-        return '$apiOrigin/uploads/$storageKey';
+        results.add('$apiOrigin/uploads/$storageKey');
+        continue;
       }
-      final url = first?['url']?.toString();
-      final resolved = resolveMediaUrl(url);
-      if (resolved != null) return resolved;
+      final resolved = resolveMediaUrl(item['url']?.toString());
+      if (resolved != null) results.add(resolved);
     }
-    return null;
+    return results;
   }
 }

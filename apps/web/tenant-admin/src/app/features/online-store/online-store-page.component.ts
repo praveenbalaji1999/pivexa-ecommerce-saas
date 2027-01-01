@@ -9,6 +9,7 @@ import { PaginationBarComponent } from '../../shared/components/pagination-bar.c
 import { PivexaModalService } from '../../shared/components/pivexa-modal.service';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
 import { resolveProductThumb } from '../../shared/utils/media.util';
+import { openWhatsAppBill } from '../../shared/utils/whatsapp.util';
 
 @Component({
   selector: 'pvx-ta-online-store',
@@ -101,6 +102,7 @@ import { resolveProductThumb } from '../../shared/utils/media.util';
           <strong>Grand Total: {{ inv.totalAmount | currency: inv.currency : 'symbol' : '1.0-2' }}</strong>
           <div class="inv-btns no-print">
             <button type="button" class="btn-dark" (click)="printInvoice()">Print / Save PDF</button>
+            <button type="button" class="btn-wa" (click)="shareInvoiceOnWhatsApp(inv)">WhatsApp</button>
             <button type="button" class="btn-light" (click)="invoice.set(null)">Close</button>
           </div>
         </div>
@@ -172,6 +174,7 @@ import { resolveProductThumb } from '../../shared/utils/media.util';
                 <td>
                   <div class="row-btns">
                     <button type="button" class="act-btn" (click)="openInvoice(o.id)">Invoice</button>
+                    <button type="button" class="act-btn wa" (click)="shareOrderOnWhatsApp(o.id)">WhatsApp</button>
                     @if (o.orderStatus !== 'SHIPPED' && o.orderStatus !== 'DELIVERED' && o.orderStatus !== 'CANCELLED') {
                       <button type="button" class="act-btn primary" (click)="ship(o.id)">Ship</button>
                     }
@@ -262,6 +265,8 @@ import { resolveProductThumb } from '../../shared/utils/media.util';
       .act-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
       .act-btn.primary { background: #4f46e5; color: #fff; border-color: #4f46e5; }
       .act-btn.ok { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+      .act-btn.wa { background: #f0fdf4; color: #15803d; border-color: #86efac; }
+      .btn-wa { background: #16a34a; color: #fff; border: none; border-radius: 10px; padding: 9px 16px; font-size: 13px; font-weight: 700; cursor: pointer; }
       .btn-dark { background: #0f172a; color: #fff; border: none; border-radius: 10px; padding: 9px 16px; font-size: 13px; font-weight: 700; cursor: pointer; text-decoration: none; display: inline-block; }
       .btn-light { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; border-radius: 10px; padding: 9px 16px; font-size: 13px; font-weight: 700; cursor: pointer; }
       .empty-box { text-align: center; padding: 34px 16px; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 14px; }
@@ -383,6 +388,34 @@ export class OnlineStorePageComponent implements OnInit, OnDestroy {
 
   printInvoice(): void {
     if (typeof window !== 'undefined') window.print();
+  }
+
+  shareInvoiceOnWhatsApp(order: any): void {
+    openWhatsAppBill({
+      storeName: this.storeName(),
+      orderNumber: order.orderNumber,
+      channel: 'ONLINE',
+      customerName: order.customer?.fullName || order.shippingAddressJson?.recipientName,
+      customerPhone: order.customer?.phone || order.shippingAddressJson?.phone,
+      currency: order.currency || this.currency(),
+      createdAt: order.createdAt,
+      orderStatus: order.orderStatus,
+      paymentStatus: order.paymentStatus,
+      trackingNumber: order.trackingNumber,
+      shippingCarrier: order.shippingCarrier,
+      subtotal: order.subtotalAmount,
+      discountAmount: order.discountAmount,
+      taxAmount: order.taxAmount,
+      totalAmount: order.totalAmount,
+      items: order.items || [],
+    });
+  }
+
+  shareOrderOnWhatsApp(orderId: string): void {
+    this.api.getOrderDetail(orderId).subscribe({
+      next: (detail) => this.shareInvoiceOnWhatsApp(detail),
+      error: () => this.error.set('Could not load order details for WhatsApp share.'),
+    });
   }
 
   async ship(orderId: string): Promise<void> {

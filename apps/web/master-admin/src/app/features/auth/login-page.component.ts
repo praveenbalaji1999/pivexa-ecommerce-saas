@@ -49,38 +49,96 @@ import { AuthService } from '../../core/services/auth.service';
       <section class="form-side">
         <div class="login-box">
           <span class="eyebrow">PLATFORM ADMINISTRATOR</span>
-          <h2>Sign in to Master Admin</h2>
-          <p class="lead">Enter your PIVEXA super-admin credentials to access the control plane.</p>
+          @if (mode() === 'login') {
+            <h2>Sign in to Master Admin</h2>
+            <p class="lead">Enter your PIVEXA super-admin credentials to access the control plane.</p>
 
-          <form [formGroup]="form" (ngSubmit)="submit()" class="form">
-            <mat-form-field appearance="outline">
-              <mat-label>Admin Email</mat-label>
-              <input matInput type="email" formControlName="email" placeholder="admin@pivexa.local" />
-              @if (form.controls.email.touched && form.controls.email.invalid) {
-                <mat-error>Enter a valid email address.</mat-error>
-              }
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Password</mat-label>
-              <input matInput type="password" formControlName="password" />
-              @if (form.controls.password.touched && form.controls.password.invalid) {
-                <mat-error>Password must be at least 8 characters.</mat-error>
-              }
-            </mat-form-field>
-
-            @if (error()) {
-              <div class="error-banner">{{ error() }}</div>
+            @if (notice()) {
+              <div class="ok-banner">{{ notice() }}</div>
             }
 
-            <button type="submit" [disabled]="loading() || form.invalid" class="submit-btn">
-              @if (loading()) {
-                <mat-spinner diameter="20" />
-              } @else {
-                Sign In to Master Admin →
+            <form [formGroup]="form" (ngSubmit)="submit()" class="form">
+              <mat-form-field appearance="outline">
+                <mat-label>Admin Email</mat-label>
+                <input matInput type="email" formControlName="email" placeholder="admin@pivexa.local" />
+                @if (form.controls.email.touched && form.controls.email.invalid) {
+                  <mat-error>Enter a valid email address.</mat-error>
+                }
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>Password</mat-label>
+                <input matInput type="password" formControlName="password" />
+                @if (form.controls.password.touched && form.controls.password.invalid) {
+                  <mat-error>Password must be at least 8 characters.</mat-error>
+                }
+              </mat-form-field>
+
+              <div class="forgot-row">
+                <button type="button" class="link-btn" (click)="switchMode('forgot')">Forgot password?</button>
+              </div>
+
+              @if (error()) {
+                <div class="error-banner">{{ error() }}</div>
               }
-            </button>
-          </form>
+
+              <button type="submit" [disabled]="loading() || form.invalid" class="submit-btn">
+                @if (loading()) {
+                  <mat-spinner diameter="20" />
+                } @else {
+                  Sign In to Master Admin →
+                }
+              </button>
+            </form>
+          } @else if (mode() === 'forgot') {
+            <h2>Reset Admin Password</h2>
+            <p class="lead">Enter your admin email to generate a secure password reset token.</p>
+
+            <form [formGroup]="forgotForm" (ngSubmit)="requestReset()" class="form">
+              <mat-form-field appearance="outline">
+                <mat-label>Admin Email</mat-label>
+                <input matInput type="email" formControlName="email" placeholder="admin@pivexa.local" />
+              </mat-form-field>
+
+              @if (error()) { <div class="error-banner">{{ error() }}</div> }
+              @if (notice()) { <div class="ok-banner">{{ notice() }}</div> }
+
+              <button type="submit" [disabled]="loading() || forgotForm.invalid" class="submit-btn">
+                @if (loading()) { <mat-spinner diameter="20" /> } @else { Send Reset Instructions → }
+              </button>
+
+              <div class="forgot-row">
+                <button type="button" class="link-btn" (click)="switchMode('reset')">Already have a reset token?</button>
+                <button type="button" class="link-btn" (click)="switchMode('login')">← Back to Sign In</button>
+              </div>
+            </form>
+          } @else {
+            <h2>Set New Password</h2>
+            <p class="lead">Paste your reset token and choose a strong new password (minimum 8 characters).</p>
+
+            <form [formGroup]="resetForm" (ngSubmit)="confirmReset()" class="form">
+              <mat-form-field appearance="outline">
+                <mat-label>Reset Token</mat-label>
+                <input matInput formControlName="token" placeholder="Paste reset token" />
+              </mat-form-field>
+
+              <mat-form-field appearance="outline">
+                <mat-label>New Password (min 8 chars)</mat-label>
+                <input matInput type="password" formControlName="newPassword" />
+              </mat-form-field>
+
+              @if (error()) { <div class="error-banner">{{ error() }}</div> }
+              @if (notice()) { <div class="ok-banner">{{ notice() }}</div> }
+
+              <button type="submit" [disabled]="loading() || resetForm.invalid" class="submit-btn">
+                @if (loading()) { <mat-spinner diameter="20" /> } @else { Update Password → }
+              </button>
+
+              <div class="forgot-row">
+                <button type="button" class="link-btn" (click)="switchMode('login')">← Back to Sign In</button>
+              </div>
+            </form>
+          }
 
           <div class="portal-footer">
             <span>Looking for a merchant store?</span>
@@ -164,6 +222,18 @@ import { AuthService } from '../../core/services/auth.service';
         color: #991b1b;
         font-size: 13px;
       }
+      .ok-banner {
+        padding: 11px 14px;
+        border-radius: 10px;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #065f46;
+        font-size: 13px;
+        margin-bottom: 10px;
+      }
+      .forgot-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+      .link-btn { background: none; border: none; color: #4f46e5; font-size: 12.5px; font-weight: 700; cursor: pointer; padding: 0; font-family: inherit; }
+      .link-btn:hover { text-decoration: underline; }
       .submit-btn {
         height: 48px;
         border: none;
@@ -198,13 +268,75 @@ export class LoginPageComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
+  readonly mode = signal<'login' | 'forgot' | 'reset'>('login');
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  readonly notice = signal<string | null>(null);
 
   readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(8)]],
   });
+
+  readonly forgotForm = this.fb.nonNullable.group({
+    email: ['', [Validators.required, Validators.email]],
+  });
+
+  readonly resetForm = this.fb.nonNullable.group({
+    token: ['', [Validators.required, Validators.minLength(8)]],
+    newPassword: ['', [Validators.required, Validators.minLength(8)]],
+  });
+
+  switchMode(next: 'login' | 'forgot' | 'reset'): void {
+    this.error.set(null);
+    this.notice.set(null);
+    if (next === 'forgot' && this.form.controls.email.value) {
+      this.forgotForm.controls.email.setValue(this.form.controls.email.value);
+    }
+    this.mode.set(next);
+  }
+
+  requestReset(): void {
+    if (this.forgotForm.invalid) return;
+    this.loading.set(true);
+    this.error.set(null);
+    this.notice.set(null);
+    this.auth.forgotPassword(this.forgotForm.getRawValue().email).subscribe({
+      next: (res) => {
+        this.loading.set(false);
+        if (res.devResetToken) {
+          this.resetForm.controls.token.setValue(res.devResetToken);
+          this.mode.set('reset');
+          this.notice.set('Dev mode: reset token auto-filled below. Enter your new password.');
+        } else {
+          this.notice.set(res.message || 'If that email exists, password reset instructions were issued.');
+        }
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.error.set(err?.error?.error?.message || 'Unable to process reset request.');
+      },
+    });
+  }
+
+  confirmReset(): void {
+    if (this.resetForm.invalid) return;
+    this.loading.set(true);
+    this.error.set(null);
+    const { token, newPassword } = this.resetForm.getRawValue();
+    this.auth.resetPassword(token.trim(), newPassword).subscribe({
+      next: () => {
+        this.loading.set(false);
+        this.resetForm.reset();
+        this.mode.set('login');
+        this.notice.set('Password updated successfully! Sign in with your new password.');
+      },
+      error: (err) => {
+        this.loading.set(false);
+        this.error.set(err?.error?.error?.message || 'Invalid or expired reset token.');
+      },
+    });
+  }
 
   submit(): void {
     if (this.form.invalid) {

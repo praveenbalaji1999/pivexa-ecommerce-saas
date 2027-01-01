@@ -9,6 +9,7 @@ import { ProductsPageComponent } from './features/products/products-page.compone
 import { InventoryPageComponent } from './features/inventory/inventory-page.component';
 import { OrdersPageComponent } from './features/orders/orders-page.component';
 import { CustomersPageComponent } from './features/customers/customers-page.component';
+import { ReviewsPageComponent } from './features/reviews/reviews-page.component';
 import { StaffPageComponent } from './features/staff/staff-page.component';
 import { ReportsPageComponent } from './features/reports/reports-page.component';
 import { OnlineReportsPageComponent } from './features/reports/online-reports-page.component';
@@ -36,6 +37,7 @@ export const routes: Routes = [
       { path: 'inventory', component: InventoryPageComponent },
       { path: 'orders', component: OrdersPageComponent },
       { path: 'customers', component: CustomersPageComponent },
+      { path: 'reviews', component: ReviewsPageComponent },
       { path: 'staff', component: StaffPageComponent },
       { path: 'reports', redirectTo: 'reports/online', pathMatch: 'full' },
       { path: 'reports/online', component: OnlineReportsPageComponent },

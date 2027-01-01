@@ -1,5 +1,5 @@
 import { CurrencyPipe, DatePipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription } from 'rxjs';
@@ -10,6 +10,7 @@ import { TenantRealtimeService } from '../../core/services/tenant-realtime.servi
 import { PaginationBarComponent } from '../../shared/components/pagination-bar.component';
 import { StatusPillComponent } from '../../shared/components/status-pill.component';
 import { colourHex, resolveProductThumb } from '../../shared/utils/media.util';
+import { openWhatsAppBill } from '../../shared/utils/whatsapp.util';
 
 interface BillLine {
   productId: string;
@@ -164,6 +165,7 @@ interface BillLine {
 
         <div class="rcpt-actions no-print">
           <button type="button" class="btn-print" (click)="printBill()">Print / Save PDF Bill</button>
+          <button type="button" class="btn-wa" (click)="shareReceiptOnWhatsApp(r)">💬 Send Bill on WhatsApp</button>
           <button type="button" class="btn-new" (click)="receipt.set(null)">Close Invoice</button>
         </div>
       </section>
@@ -179,10 +181,51 @@ interface BillLine {
             [(ngModel)]="searchTerm"
             (ngModelChange)="onCatalogSearchInput()"
             (keyup.enter)="quickAddBySku()"
-            placeholder="Search product or scan SKU / barcode & press Enter..."
+            placeholder="Search product or scan SKU / barcode / PIVEXA QR & press Enter..."
           />
           <button type="button" class="btn-dark" (click)="quickAddBySku()">Quick Add</button>
+          <button type="button" class="btn-scan" (click)="toggleScanner()">
+            {{ scannerOpen() ? 'Close Scanner' : '📷 Scan QR / Barcode' }}
+          </button>
         </div>
+
+        @if (scannerOpen()) {
+          <div class="scanner-box">
+            <div class="scanner-top">
+              <div>
+                <strong>Live QR &amp; Barcode POS Scanner</strong>
+                <span class="sub-sm">Scan a PIVEXA product QR sticker with your camera, or scan/paste via USB barcode gun.</span>
+              </div>
+              <button type="button" class="clear-btn" (click)="closeScanner()">Close</button>
+            </div>
+
+            <div class="scanner-input-row">
+              <input
+                type="text"
+                class="search-input"
+                [(ngModel)]="scanManualValue"
+                (keyup.enter)="processScannedCode(scanManualValue)"
+                placeholder="Scan with USB gun or paste PIVEXA QR URL / token / barcode..."
+              />
+              <button type="button" class="btn-dark" [disabled]="scanBusy()" (click)="processScannedCode(scanManualValue)">
+                {{ scanBusy() ? 'Looking up...' : 'Add Scanned Item' }}
+              </button>
+            </div>
+
+            <div class="cam-controls">
+              @if (!cameraActive()) {
+                <button type="button" class="btn-scan-cam" (click)="startCameraScanner()">Start Camera Scanner</button>
+              } @else {
+                <button type="button" class="clear-btn" (click)="stopCameraScanner()">Stop Camera</button>
+              }
+              @if (scanFeedback()) {
+                <span class="scan-msg">{{ scanFeedback() }}</span>
+              }
+            </div>
+
+            <video #scannerVideo class="scanner-video" [class.hidden]="!cameraActive()" autoplay playsinline muted></video>
+          </div>
+        }
 
         @if (loading()) {
           <div class="state-box"><mat-spinner diameter="24" /><span>Loading store catalog & stock...</span></div>
@@ -443,7 +486,10 @@ interface BillLine {
                 <td><pvx-ta-status-pill [label]="o.paymentStatus" [variant]="o.paymentStatus === 'PAID' ? 'ok' : 'neutral'" /></td>
                 <td class="sub-sm">{{ o.createdAt | date: 'short' }}</td>
                 <td>
-                  <button type="button" class="print-row-btn" (click)="openBillForOrder(o.id)">Print Bill</button>
+                  <div class="bill-row-actions">
+                    <button type="button" class="print-row-btn" (click)="openBillForOrder(o.id)">Print Bill</button>
+                    <button type="button" class="wa-row-btn" title="Send Bill on WhatsApp" (click)="shareOrderRowOnWhatsApp(o.id)">WhatsApp</button>
+                  </div>
                 </td>
               </tr>
             }
@@ -492,9 +538,20 @@ interface BillLine {
       .sync-toast button { background: none; border: none; color: #047857; font-weight: 800; cursor: pointer; }
       .pos-grid { display: grid; grid-template-columns: 1.45fr 1fr; gap: 20px; align-items: start; margin-bottom: 22px; }
       .card-panel { background: #fff; border: 1px solid var(--pvx-border); border-radius: 18px; padding: 20px; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.04); }
-      .search-row { display: flex; gap: 10px; margin-bottom: 16px; }
-      .search-input { flex: 1; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-family: inherit; }
-      .btn-dark { background: #0f172a; color: #fff; border: none; border-radius: 10px; padding: 0 18px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+      .search-row { display: flex; gap: 10px; margin-bottom: 16px; flex-wrap: wrap; }
+      .search-input { flex: 1; min-width: 200px; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-family: inherit; }
+      .btn-dark { background: #0f172a; color: #fff; border: none; border-radius: 10px; padding: 0 18px; min-height: 40px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+      .btn-scan { background: #eef2ff; color: #3730a3; border: 1px solid #c7d2fe; border-radius: 10px; padding: 0 14px; min-height: 40px; font-size: 13px; font-weight: 700; cursor: pointer; font-family: inherit; }
+      .btn-scan:hover { background: #e0e7ff; }
+      .scanner-box { background: #f8fafc; border: 1.5px solid #c7d2fe; border-radius: 14px; padding: 14px; margin-bottom: 16px; display: flex; flex-direction: column; gap: 10px; }
+      .scanner-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+      .scanner-top strong { display: block; font-size: 14px; color: #0f172a; }
+      .scanner-input-row { display: flex; gap: 8px; flex-wrap: wrap; }
+      .cam-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .btn-scan-cam { background: #059669; color: #fff; border: none; border-radius: 8px; padding: 7px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; font-family: inherit; }
+      .scan-msg { font-size: 12.5px; font-weight: 600; color: #1e40af; }
+      .scanner-video { width: 100%; max-height: 240px; object-fit: cover; border-radius: 10px; background: #0f172a; }
+      .scanner-video.hidden { display: none; }
       .state-box { padding: 32px; text-align: center; color: #64748b; display: flex; align-items: center; justify-content: center; gap: 10px; }
       .prod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)); gap: 12px; }
       .prod-card { border: 1px solid var(--pvx-border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; background: #fafafa; }
@@ -572,9 +629,14 @@ interface BillLine {
       .rcpt-totals > div { display: flex; justify-content: space-between; }
       .rcpt-totals .grand { border-top: 2px solid #0f172a; padding-top: 7px; margin-top: 4px; font-size: 16px; }
       .rcpt-foot { text-align: center; font-size: 12.5px; color: #64748b; margin: 16px 0 0; }
-      .rcpt-actions { display: flex; justify-content: center; gap: 12px; }
+      .rcpt-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; }
       .btn-print { background: #0f172a; color: #fff; border: none; padding: 10px 20px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+      .btn-wa { background: #16a34a; color: #fff; border: none; padding: 10px 20px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+      .btn-wa:hover { background: #15803d; }
       .btn-new { background: #fff; color: #0f172a; border: 1px solid #cbd5e1; padding: 10px 20px; border-radius: 10px; font-weight: 700; cursor: pointer; }
+      .bill-row-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+      .wa-row-btn { background: #ecfdf5; color: #15803d; border: 1px solid #86efac; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .wa-row-btn:hover { background: #dcfce7; }
       .recent-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
       .recent-head h2 { margin: 0 0 2px; font-size: 17px; font-weight: 700; }
       .filter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -601,6 +663,18 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
   private streamSub?: Subscription;
   private knownOrderIds = new Set<string>();
   private initializedOrders = false;
+
+  @ViewChild('scannerVideo') scannerVideoRef?: ElementRef<HTMLVideoElement>;
+  private cameraStream?: MediaStream;
+  private scanLoopTimer?: ReturnType<typeof setInterval>;
+  private lastScannedRaw = '';
+  private lastScannedAt = 0;
+
+  readonly scannerOpen = signal(false);
+  readonly cameraActive = signal(false);
+  readonly scanBusy = signal(false);
+  readonly scanFeedback = signal<string | null>(null);
+  scanManualValue = '';
 
   readonly loading = signal(true);
   readonly submitting = signal(false);
@@ -738,6 +812,7 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.stopCameraScanner();
     this.streamSub?.unsubscribe();
     this.realtime.disconnect();
   }
@@ -926,14 +1001,191 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
   }
 
   quickAddBySku(): void {
-    const q = this.searchTerm.trim().toLowerCase();
+    const q = this.searchTerm.trim();
     if (!q) return;
-    const exact = this.products().find((p) => p.sku?.toLowerCase() === q || p.barcode?.toLowerCase() === q);
+    if (this.extractQrToken(q)) {
+      this.processScannedCode(q);
+      this.searchTerm = '';
+      return;
+    }
+    const lower = q.toLowerCase();
+    const exact = this.products().find((p) => p.sku?.toLowerCase() === lower || p.barcode?.toLowerCase() === lower);
     const candidate = exact || this.filteredProducts()[0];
     if (candidate && (!candidate.variants || candidate.variants.length === 0)) {
       this.addToBill(candidate);
       this.searchTerm = '';
     }
+  }
+
+  toggleScanner(): void {
+    if (this.scannerOpen()) {
+      this.closeScanner();
+    } else {
+      this.scannerOpen.set(true);
+      this.scanFeedback.set('Ready — start camera or scan with USB barcode/QR gun.');
+    }
+  }
+
+  closeScanner(): void {
+    this.stopCameraScanner();
+    this.scannerOpen.set(false);
+    this.scanFeedback.set(null);
+  }
+
+  async startCameraScanner(): Promise<void> {
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      this.scanFeedback.set('Camera not available in this browser. Use a USB scanner or paste code above.');
+      return;
+    }
+    try {
+      this.cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: 'environment' },
+        audio: false,
+      });
+      this.cameraActive.set(true);
+      setTimeout(() => {
+        const video = this.scannerVideoRef?.nativeElement;
+        if (video && this.cameraStream) {
+          video.srcObject = this.cameraStream;
+          void video.play();
+        }
+      }, 40);
+
+      const BarcodeDetectorCtor = (window as any).BarcodeDetector;
+      if (!BarcodeDetectorCtor) {
+        this.scanFeedback.set(
+          'Camera active, but this browser lacks built-in BarcodeDetector. Use Chrome/Edge or paste/USB-scan above.',
+        );
+        return;
+      }
+
+      const detector = new BarcodeDetectorCtor({
+        formats: ['qr_code', 'ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'upc_e'],
+      });
+      this.scanFeedback.set('Scanning live... point camera at any PIVEXA QR tag or product barcode.');
+      this.scanLoopTimer = setInterval(async () => {
+        const video = this.scannerVideoRef?.nativeElement;
+        if (!video || video.readyState < 2 || this.scanBusy()) return;
+        try {
+          const hits = await detector.detect(video);
+          if (hits && hits.length > 0 && hits[0].rawValue) {
+            const raw = String(hits[0].rawValue).trim();
+            const now = Date.now();
+            if (raw === this.lastScannedRaw && now - this.lastScannedAt < 2500) return;
+            this.lastScannedRaw = raw;
+            this.lastScannedAt = now;
+            this.processScannedCode(raw);
+          }
+        } catch {
+          // ignore frame decode glitches
+        }
+      }, 350);
+    } catch {
+      this.cameraActive.set(false);
+      this.scanFeedback.set('Camera permission denied or unavailable. You can still paste or USB-scan codes above.');
+    }
+  }
+
+  stopCameraScanner(): void {
+    if (this.scanLoopTimer) {
+      clearInterval(this.scanLoopTimer);
+      this.scanLoopTimer = undefined;
+    }
+    if (this.cameraStream) {
+      this.cameraStream.getTracks().forEach((t) => t.stop());
+      this.cameraStream = undefined;
+    }
+    this.cameraActive.set(false);
+  }
+
+  private extractQrToken(raw: string): string | null {
+    const trimmed = raw.trim();
+    if (!trimmed) return null;
+    if (trimmed.startsWith('pvxqr_')) return trimmed.split(/[?#\s]/)[0];
+    const match = trimmed.match(/\/qr\/(pvxqr_[a-zA-Z0-9_-]+)/);
+    return match ? match[1] : null;
+  }
+
+  processScannedCode(rawInput: string): void {
+    const code = (rawInput || '').trim();
+    if (!code) return;
+
+    const qrToken = this.extractQrToken(code);
+    if (qrToken) {
+      this.scanBusy.set(true);
+      this.scanFeedback.set(`Resolving PIVEXA QR token ${qrToken}...`);
+      this.api.resolveQrToken(qrToken).subscribe({
+        next: (res) => {
+          this.scanBusy.set(false);
+          const prod = res?.product;
+          const variant = res?.variant;
+          if (!prod) {
+            this.scanFeedback.set('QR code did not return a product.');
+            return;
+          }
+          // Merge scanned product into local list if not currently on page 1
+          const existing = this.products().find((p) => p.id === prod.id);
+          const targetProd = existing || prod;
+          this.addToBill(targetProd, variant || undefined);
+          this.scanManualValue = '';
+          this.scanFeedback.set(`✓ Added "${prod.name}"${variant ? ` (${variant.sku})` : ''} to counter bill!`);
+          this.syncNotice.set(`📷 Scanned & added: ${prod.name}`);
+        },
+        error: (err) => {
+          this.scanBusy.set(false);
+          this.scanFeedback.set(err?.error?.error?.message || 'Invalid or unrecognized PIVEXA QR token.');
+        },
+      });
+      return;
+    }
+
+    // Fallback: match local product or variant by SKU / Barcode
+    const lower = code.toLowerCase();
+    for (const p of this.products()) {
+      if (p.sku?.toLowerCase() === lower || p.barcode?.toLowerCase() === lower) {
+        this.addToBill(p);
+        this.scanManualValue = '';
+        this.scanFeedback.set(`✓ Added "${p.name}" (SKU ${p.sku}) to counter bill!`);
+        return;
+      }
+      const vMatch = (p.variants || []).find(
+        (v: any) => v.sku?.toLowerCase() === lower || v.barcode?.toLowerCase() === lower,
+      );
+      if (vMatch) {
+        this.addToBill(p, vMatch);
+        this.scanManualValue = '';
+        this.scanFeedback.set(`✓ Added "${p.name}" (${vMatch.sku}) to counter bill!`);
+        return;
+      }
+    }
+
+    // Not on current page — query backend search
+    this.scanBusy.set(true);
+    this.api.listProducts(code, 1, 5).subscribe({
+      next: (r) => {
+        this.scanBusy.set(false);
+        const match = (r.items || []).find(
+          (p: any) =>
+            p.sku?.toLowerCase() === lower ||
+            p.barcode?.toLowerCase() === lower ||
+            (p.variants || []).some((v: any) => v.sku?.toLowerCase() === lower || v.barcode?.toLowerCase() === lower),
+        ) || r.items?.[0];
+        if (!match) {
+          this.scanFeedback.set(`No product found matching "${code}".`);
+          return;
+        }
+        const vMatch = (match.variants || []).find(
+          (v: any) => v.sku?.toLowerCase() === lower || v.barcode?.toLowerCase() === lower,
+        );
+        this.addToBill(match, vMatch || undefined);
+        this.scanManualValue = '';
+        this.scanFeedback.set(`✓ Added "${match.name}" to counter bill!`);
+      },
+      error: () => {
+        this.scanBusy.set(false);
+        this.scanFeedback.set(`Unable to look up "${code}".`);
+      },
+    });
   }
 
   addToBill(product: any, variant?: any): void {
@@ -1122,5 +1374,50 @@ export class PosBillingPageComponent implements OnInit, OnDestroy {
 
   printBill(): void {
     if (typeof window !== 'undefined') window.print();
+  }
+
+  shareReceiptOnWhatsApp(r: any): void {
+    openWhatsAppBill({
+      storeName: r.store?.storeName || this.storeName(),
+      orderNumber: r.order?.orderNumber || '',
+      channel: r.channel,
+      customerName: r.customer?.fullName,
+      customerPhone: r.customer?.phone,
+      currency: r.order?.currency || this.currency(),
+      createdAt: r.order?.createdAt,
+      orderStatus: r.order?.orderStatus,
+      paymentStatus: r.order?.paymentStatus,
+      subtotal: r.order?.subtotal ?? r.order?.subtotalAmount,
+      discountAmount: r.order?.discountAmount,
+      taxAmount: r.order?.taxAmount,
+      totalAmount: r.order?.totalAmount,
+      items: r.items || [],
+    });
+  }
+
+  shareOrderRowOnWhatsApp(orderId: string): void {
+    this.api.getOrderDetail(orderId).subscribe({
+      next: (order) => {
+        openWhatsAppBill({
+          storeName: this.storeName(),
+          orderNumber: order.orderNumber,
+          channel: this.isPos(order) ? 'IN-STORE POS' : 'ONLINE',
+          customerName: order.customer?.fullName,
+          customerPhone: order.customer?.phone || order.shippingAddressJson?.phone,
+          currency: order.currency || this.currency(),
+          createdAt: order.createdAt,
+          orderStatus: order.orderStatus,
+          paymentStatus: order.paymentStatus,
+          trackingNumber: order.trackingNumber,
+          shippingCarrier: order.shippingCarrier,
+          subtotal: order.subtotalAmount,
+          discountAmount: order.discountAmount,
+          taxAmount: order.taxAmount,
+          totalAmount: order.totalAmount,
+          items: order.items || [],
+        });
+      },
+      error: () => this.error.set('Could not load order details for WhatsApp share.'),
+    });
   }
 }

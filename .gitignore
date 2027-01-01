@@ -69,3 +69,4 @@ Thumbs.db
 # Local uploads & temp
 tmp/
 uploads/
+.neon

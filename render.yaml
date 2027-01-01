@@ -18,7 +18,7 @@ services:
       - key: STORAGE_DRIVER
         value: local
       - key: DATABASE_URL
-        sync: false # Paste your Neon.tech PostgreSQL connection string here
+        sync: false # Paste your Neon.tech PostgreSQL connection string (use ?sslmode=require; omit channel_binding=require for Prisma 6)
       - key: JWT_ACCESS_SECRET
         generateValue: true
       - key: JWT_REFRESH_SECRET

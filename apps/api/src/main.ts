@@ -27,7 +27,7 @@ async function bootstrap(): Promise<void> {
   app.use(express.urlencoded({ extended: true, limit: '15mb' }));
   app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
   app.enableCors({
-    origin: corsOrigins.length > 0 ? corsOrigins : true,
+    origin: corsOrigins.length === 0 || corsOrigins.includes('*') ? true : corsOrigins,
     credentials: true,
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Store-Domain', 'X-Tenant-Slug', 'X-Request-Id'],
   });
@@ -54,7 +54,7 @@ async function bootstrap(): Promise<void> {
     SwaggerModule.setup(`${apiPrefix}/docs`, app, document);
   }
 
-  await app.listen(port);
+  await app.listen(port, '0.0.0.0');
   logger.log(`PIVEXA API running at http://localhost:${port}/${apiPrefix}`);
   if (nodeEnv !== 'production') {
     logger.log(`Swagger docs available at http://localhost:${port}/${apiPrefix}/docs`);

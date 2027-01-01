@@ -1,7 +1,7 @@
 export default () => ({
   nodeEnv: process.env.NODE_ENV || 'development',
   appName: process.env.APP_NAME || 'PIVEXA',
-  port: parseInt(process.env.API_PORT || '3000', 10),
+  port: parseInt(process.env.PORT || process.env.API_PORT || '3000', 10),
   apiPrefix: process.env.API_PREFIX || 'api/v1',
   platformBaseDomain: process.env.PLATFORM_BASE_DOMAIN || 'pivexa.local',
   storefrontBaseUrl: process.env.STOREFRONT_BASE_URL || 'http://localhost:4202',

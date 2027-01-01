@@ -5,13 +5,24 @@ import { map, tap } from 'rxjs';
 import { ApiSuccessResponse } from '@pivexa/api-contracts';
 import { environment } from '../../../environments/environment';
 
+export interface StoreBannerMediaSlide {
+  url: string;
+  title?: string;
+  posterUrl?: string;
+}
+
 export interface PublicStoreBannerConfig {
   mediaType?: 'IMAGE' | 'VIDEO';
   layout?: 'CINEMATIC_FULL' | 'SPLIT_EDITORIAL' | 'CARD_SHOWCASE';
   height?: 'COMPACT' | 'STANDARD' | 'TALL';
   videoUrl?: string;
   videoPosterUrl?: string;
+  videoSlides?: StoreBannerMediaSlide[];
+  videoAutoAdvance?: boolean;
   imageUrl?: string;
+  imageSlides?: StoreBannerMediaSlide[];
+  imageAutoSlide?: boolean;
+  imageSlideIntervalSec?: number;
   badge?: string;
   headline?: string;
   subheadline?: string;

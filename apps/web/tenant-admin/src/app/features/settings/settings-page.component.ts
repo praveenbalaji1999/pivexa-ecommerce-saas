@@ -15,13 +15,24 @@ export type HeroMediaType = 'IMAGE' | 'VIDEO';
 export type HeroLayoutType = 'CINEMATIC_FULL' | 'SPLIT_EDITORIAL' | 'CARD_SHOWCASE';
 export type HeroHeightType = 'COMPACT' | 'STANDARD' | 'TALL';
 
+export interface BannerMediaSlide {
+  url: string;
+  title?: string;
+  posterUrl?: string;
+}
+
 export interface StoreBannerConfig {
   mediaType: HeroMediaType;
   layout: HeroLayoutType;
   height: HeroHeightType;
   videoUrl: string;
   videoPosterUrl: string;
+  videoSlides: BannerMediaSlide[];
+  videoAutoAdvance: boolean;
   imageUrl: string;
+  imageSlides: BannerMediaSlide[];
+  imageAutoSlide: boolean;
+  imageSlideIntervalSec: number;
   badge: string;
   headline: string;
   subheadline: string;
@@ -40,7 +51,12 @@ const DEFAULT_BANNER: StoreBannerConfig = {
   height: 'STANDARD',
   videoUrl: '',
   videoPosterUrl: '',
+  videoSlides: [],
+  videoAutoAdvance: true,
   imageUrl: '',
+  imageSlides: [],
+  imageAutoSlide: true,
+  imageSlideIntervalSec: 5,
   badge: 'NEW SEASON · HANDCRAFTED COLLECTION',
   headline: 'Elevated Everyday Craft, Delivered Direct.',
   subheadline: '',
@@ -165,29 +181,53 @@ const DEFAULT_BANNER: StoreBannerConfig = {
         </div>
       </div>
 
-      <!-- 3. Dynamic Media Upload -->
+      <!-- 3. Dynamic Multi-Media Upload (Up to 5 Videos or 5 Auto-Sliding Images) -->
       <div class="studio-section">
-        <label class="sec-lbl">3. Upload {{ banner.mediaType === 'VIDEO' ? 'Store Banner Video & Optional Poster' : 'Store Banner Image' }}</label>
+        <label class="sec-lbl">
+          3. {{
+            banner.mediaType === 'VIDEO'
+              ? 'Attach Banner Videos (Up to 5 Videos — ' + banner.videoSlides.length + ' / 5 attached)'
+              : 'Attach Banner Images (Up to 5 Auto-Sliding Images — ' + banner.imageSlides.length + ' / 5 attached)'
+          }}
+        </label>
 
         @if (banner.mediaType === 'VIDEO') {
           <div class="upload-grid">
             <div class="upload-box">
-              <strong>Upload Banner Video (MP4 / WebM, max 50 MB)</strong>
-              <input type="file" accept="video/mp4,video/webm" (change)="onVideoSelected($event)" [disabled]="uploadingMedia()" />
+              <strong>Add Video Slide ({{ banner.videoSlides.length }}/5 · MP4 / WebM, max 50 MB)</strong>
+              <input
+                type="file"
+                accept="video/mp4,video/webm"
+                (change)="onVideoSelected($event)"
+                [disabled]="uploadingMedia() || banner.videoSlides.length >= 5"
+              />
               @if (uploadProgress() !== null) {
                 <div class="prog-wrap">
                   <div class="prog-bar" [style.width.%]="uploadProgress()"></div>
                   <span>Uploading video... {{ uploadProgress() }}%</span>
                 </div>
               }
-              <mat-form-field appearance="outline" class="url-field">
-                <mat-label>Or Direct Video URL (auto-filled after upload)</mat-label>
-                <input matInput [(ngModel)]="banner.videoUrl" placeholder="/uploads/tenants/.../banner.mp4" />
-              </mat-form-field>
+              <div class="url-add-row">
+                <input
+                  type="text"
+                  class="mini-inp"
+                  [(ngModel)]="newVideoUrl"
+                  placeholder="Or paste MP4/WebM URL..."
+                  [disabled]="banner.videoSlides.length >= 5"
+                />
+                <button
+                  type="button"
+                  class="mini-btn"
+                  [disabled]="!newVideoUrl.trim() || banner.videoSlides.length >= 5"
+                  (click)="addVideoByUrl()"
+                >
+                  + Add URL
+                </button>
+              </div>
             </div>
 
             <div class="upload-box">
-              <strong>Video Poster Image (Optional thumbnail while video loads)</strong>
+              <strong>Default Video Poster Image (Optional thumbnail while loading)</strong>
               <input type="file" accept="image/*" (change)="onImageSelected($event, 'poster')" [disabled]="uploadingMedia()" />
               <mat-form-field appearance="outline" class="url-field">
                 <mat-label>Poster Image URL</mat-label>
@@ -195,30 +235,109 @@ const DEFAULT_BANNER: StoreBannerConfig = {
               </mat-form-field>
             </div>
           </div>
+
+          @if (banner.videoSlides.length > 0) {
+            <div class="slides-grid">
+              @for (slide of banner.videoSlides; track slide.url + $index; let idx = $index) {
+                <div class="slide-card" [class.selected]="previewIndex() === idx">
+                  <div class="slide-media" (click)="previewIndex.set(idx)">
+                    <video [src]="previewMediaUrl(slide.url)" muted playsinline></video>
+                    <span class="slide-num">Video {{ idx + 1 }}</span>
+                  </div>
+                  <input
+                    type="text"
+                    class="slide-title-inp"
+                    [(ngModel)]="slide.title"
+                    placeholder="Slide caption (optional)"
+                  />
+                  <div class="slide-actions">
+                    <button type="button" class="mini-btn" [disabled]="idx === 0" (click)="moveSlide('video', idx, -1)" title="Move Left">←</button>
+                    <button type="button" class="mini-btn" [disabled]="idx === banner.videoSlides.length - 1" (click)="moveSlide('video', idx, 1)" title="Move Right">→</button>
+                    <button type="button" class="mini-btn" (click)="previewIndex.set(idx)">Preview</button>
+                    <button type="button" class="mini-btn danger" (click)="removeSlide('video', idx)">✕</button>
+                  </div>
+                </div>
+              }
+            </div>
+          }
+
           <div class="toggle-row">
+            <mat-checkbox [(ngModel)]="banner.videoAutoAdvance">Auto-Advance Playlist (Video 1 → 2 → 3 → 4 → 5)</mat-checkbox>
             <mat-checkbox [(ngModel)]="banner.autoplay">Autoplay on load</mat-checkbox>
-            <mat-checkbox [(ngModel)]="banner.loop">Seamless Loop</mat-checkbox>
-            <mat-checkbox [(ngModel)]="banner.muted">Start Muted (recommended for browser autoplay)</mat-checkbox>
-            <mat-checkbox [(ngModel)]="banner.showEditorPick">Show Editor's Pick Product Card</mat-checkbox>
+            <mat-checkbox [(ngModel)]="banner.loop">Loop</mat-checkbox>
+            <mat-checkbox [(ngModel)]="banner.muted">Start Muted (recommended)</mat-checkbox>
+            <mat-checkbox [(ngModel)]="banner.showEditorPick">Show Editor's Pick Card</mat-checkbox>
           </div>
         } @else {
           <div class="upload-grid">
             <div class="upload-box">
-              <strong>Upload Custom Hero Banner Image (JPG / PNG / WEBP / AVIF)</strong>
-              <input type="file" accept="image/*" (change)="onImageSelected($event, 'hero')" [disabled]="uploadingMedia()" />
-              <mat-form-field appearance="outline" class="url-field">
-                <mat-label>Banner Image URL (auto-filled after upload)</mat-label>
-                <input matInput [(ngModel)]="banner.imageUrl" placeholder="/uploads/tenants/.../hero.jpg or leave empty for default" />
-              </mat-form-field>
+              <strong>Add Banner Image Slide ({{ banner.imageSlides.length }}/5 · JPG / PNG / WEBP / AVIF)</strong>
+              <input
+                type="file"
+                accept="image/*"
+                (change)="onImageSelected($event, 'hero')"
+                [disabled]="uploadingMedia() || banner.imageSlides.length >= 5"
+              />
+              <div class="url-add-row">
+                <input
+                  type="text"
+                  class="mini-inp"
+                  [(ngModel)]="newImageUrl"
+                  placeholder="Or paste Image URL..."
+                  [disabled]="banner.imageSlides.length >= 5"
+                />
+                <button
+                  type="button"
+                  class="mini-btn"
+                  [disabled]="!newImageUrl.trim() || banner.imageSlides.length >= 5"
+                  (click)="addImageByUrl()"
+                >
+                  + Add URL
+                </button>
+              </div>
             </div>
             <div class="upload-box">
-              <strong>Quick Display Options</strong>
+              <strong>Automatic Sliding &amp; Display Options</strong>
               <div class="toggle-row vertical">
+                <mat-checkbox [(ngModel)]="banner.imageAutoSlide">Enable Automatic Image Sliding</mat-checkbox>
                 <mat-checkbox [(ngModel)]="banner.showEditorPick">Show Editor's Pick Product Card</mat-checkbox>
               </div>
-              <button mat-stroked-button type="button" (click)="banner.imageUrl = ''">Use Default Editorial Banner</button>
+              <mat-form-field appearance="outline" class="url-field">
+                <mat-label>Auto-Slide Speed</mat-label>
+                <mat-select [(ngModel)]="banner.imageSlideIntervalSec">
+                  <mat-option [value]="3">Fast (Every 3 seconds)</mat-option>
+                  <mat-option [value]="5">Standard (Every 5 seconds)</mat-option>
+                  <mat-option [value]="7">Relaxed (Every 7 seconds)</mat-option>
+                  <mat-option [value]="10">Editorial (Every 10 seconds)</mat-option>
+                </mat-select>
+              </mat-form-field>
             </div>
           </div>
+
+          @if (banner.imageSlides.length > 0) {
+            <div class="slides-grid">
+              @for (slide of banner.imageSlides; track slide.url + $index; let idx = $index) {
+                <div class="slide-card" [class.selected]="previewIndex() === idx">
+                  <div class="slide-media" (click)="previewIndex.set(idx)">
+                    <img [src]="previewMediaUrl(slide.url)" [alt]="slide.title || 'Banner Slide'" />
+                    <span class="slide-num">Slide {{ idx + 1 }}</span>
+                  </div>
+                  <input
+                    type="text"
+                    class="slide-title-inp"
+                    [(ngModel)]="slide.title"
+                    placeholder="Slide caption (optional)"
+                  />
+                  <div class="slide-actions">
+                    <button type="button" class="mini-btn" [disabled]="idx === 0" (click)="moveSlide('image', idx, -1)" title="Move Left">←</button>
+                    <button type="button" class="mini-btn" [disabled]="idx === banner.imageSlides.length - 1" (click)="moveSlide('image', idx, 1)" title="Move Right">→</button>
+                    <button type="button" class="mini-btn" (click)="previewIndex.set(idx)">Preview</button>
+                    <button type="button" class="mini-btn danger" (click)="removeSlide('image', idx)">✕</button>
+                  </div>
+                </div>
+              }
+            </div>
+          }
         }
       </div>
 
@@ -251,14 +370,17 @@ const DEFAULT_BANNER: StoreBannerConfig = {
 
       <!-- 5. Live Storefront Hero Preview -->
       <div class="studio-section">
-        <label class="sec-lbl">5. Live Storefront Preview ({{ banner.layout }} · {{ banner.mediaType }})</label>
+        <label class="sec-lbl">
+          5. Live Storefront Preview ({{ banner.layout }} · {{ banner.mediaType }}
+          @if (activeSlides().length > 1) { · Slide {{ safePreviewIdx() + 1 }} of {{ activeSlides().length }} })
+        </label>
         <div class="live-preview" [class.prev-split]="banner.layout === 'SPLIT_EDITORIAL'" [class.prev-stage]="banner.layout === 'CARD_SHOWCASE'">
           @if (banner.layout === 'CINEMATIC_FULL') {
             <div class="prev-media-bg">
-              @if (banner.mediaType === 'VIDEO' && previewMediaUrl(banner.videoUrl)) {
-                <video [src]="previewMediaUrl(banner.videoUrl)" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
-              } @else if (previewMediaUrl(banner.imageUrl)) {
-                <img [src]="previewMediaUrl(banner.imageUrl)" alt="Banner Preview" />
+              @if (banner.mediaType === 'VIDEO' && activePreviewUrl()) {
+                <video [src]="activePreviewUrl()" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
+              } @else if (activePreviewUrl()) {
+                <img [src]="activePreviewUrl()" alt="Banner Preview" />
               } @else {
                 <div class="prev-default-grad"></div>
               }
@@ -283,12 +405,12 @@ const DEFAULT_BANNER: StoreBannerConfig = {
               </div>
             </div>
             <div class="prev-split-media">
-              @if (banner.mediaType === 'VIDEO' && previewMediaUrl(banner.videoUrl)) {
-                <video [src]="previewMediaUrl(banner.videoUrl)" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
-              } @else if (previewMediaUrl(banner.imageUrl)) {
-                <img [src]="previewMediaUrl(banner.imageUrl)" alt="Banner Preview" />
+              @if (banner.mediaType === 'VIDEO' && activePreviewUrl()) {
+                <video [src]="activePreviewUrl()" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
+              } @else if (activePreviewUrl()) {
+                <img [src]="activePreviewUrl()" alt="Banner Preview" />
               } @else {
-                <div class="prev-placeholder">{{ banner.mediaType === 'VIDEO' ? 'Upload MP4/WebM Video' : 'Upload Banner Image' }}</div>
+                <div class="prev-placeholder">{{ banner.mediaType === 'VIDEO' ? 'Upload up to 5 MP4/WebM Videos' : 'Upload up to 5 Banner Images' }}</div>
               }
             </div>
           } @else {
@@ -298,12 +420,12 @@ const DEFAULT_BANNER: StoreBannerConfig = {
               <p>{{ banner.subheadline || storeForm.controls.tagline.value || 'Centered campaign statement above a cinema-framed showcase.' }}</p>
             </div>
             <div class="prev-stage-frame">
-              @if (banner.mediaType === 'VIDEO' && previewMediaUrl(banner.videoUrl)) {
-                <video [src]="previewMediaUrl(banner.videoUrl)" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
-              } @else if (previewMediaUrl(banner.imageUrl)) {
-                <img [src]="previewMediaUrl(banner.imageUrl)" alt="Banner Preview" />
+              @if (banner.mediaType === 'VIDEO' && activePreviewUrl()) {
+                <video [src]="activePreviewUrl()" [poster]="previewMediaUrl(banner.videoPosterUrl) || ''" autoplay muted loop playsinline></video>
+              } @else if (activePreviewUrl()) {
+                <img [src]="activePreviewUrl()" alt="Banner Preview" />
               } @else {
-                <div class="prev-placeholder">{{ banner.mediaType === 'VIDEO' ? 'Upload MP4/WebM Video' : 'Upload Banner Image' }}</div>
+                <div class="prev-placeholder">{{ banner.mediaType === 'VIDEO' ? 'Upload up to 5 MP4/WebM Videos' : 'Upload up to 5 Banner Images' }}</div>
               }
             </div>
           }
@@ -396,6 +518,19 @@ const DEFAULT_BANNER: StoreBannerConfig = {
       .wire-stage .w-stage-media { width: 100%; flex: 1; border-radius: 6px; background: linear-gradient(135deg, #0f172a, #334155); }
       .upload-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
       .upload-box { border: 1px dashed #cbd5e1; border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 10px; font-size: 13px; background: #fafafa; }
+      .url-add-row { display: flex; gap: 6px; }
+      .mini-inp { flex: 1; border: 1px solid #cbd5e1; border-radius: 8px; padding: 7px 10px; font-size: 12.5px; font-family: inherit; }
+      .mini-btn { border: 1px solid #cbd5e1; background: #fff; color: #0f172a; border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
+      .mini-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+      .mini-btn.danger { color: #b91c1c; border-color: #fecaca; }
+      .slides-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-top: 12px; }
+      .slide-card { border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 8px; background: #fff; display: flex; flex-direction: column; gap: 6px; }
+      .slide-card.selected { border-color: #0f172a; box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.12); }
+      .slide-media { position: relative; height: 96px; border-radius: 8px; overflow: hidden; background: #0f172a; cursor: pointer; }
+      .slide-media video, .slide-media img { width: 100%; height: 100%; object-fit: cover; }
+      .slide-num { position: absolute; top: 5px; left: 5px; background: rgba(15, 23, 42, 0.85); color: #fff; font-size: 10px; font-weight: 800; padding: 2px 7px; border-radius: 999px; }
+      .slide-title-inp { width: 100%; box-sizing: border-box; border: 1px solid #e2e8f0; border-radius: 6px; padding: 5px 8px; font-size: 11.5px; font-family: inherit; }
+      .slide-actions { display: flex; gap: 4px; justify-content: space-between; }
       .url-field { width: 100%; margin-bottom: -14px; }
       .prog-wrap { background: #e2e8f0; border-radius: 999px; height: 18px; position: relative; overflow: hidden; }
       .prog-bar { height: 100%; background: #059669; transition: width 0.2s ease; }
@@ -442,8 +577,11 @@ export class SettingsPageComponent implements OnInit {
   readonly uploadingMedia = signal(false);
   readonly uploadProgress = signal<number | null>(null);
   readonly savingBanner = signal(false);
+  readonly previewIndex = signal(0);
 
-  banner: StoreBannerConfig = { ...DEFAULT_BANNER };
+  newVideoUrl = '';
+  newImageUrl = '';
+  banner: StoreBannerConfig = { ...DEFAULT_BANNER, videoSlides: [], imageSlides: [] };
 
   readonly storeForm = this.fb.nonNullable.group({
     storeName: ['', Validators.required],
@@ -469,7 +607,19 @@ export class SettingsPageComponent implements OnInit {
         if (!s) return;
         this.storeForm.patchValue(s);
         if (s.bannerConfigJson && typeof s.bannerConfigJson === 'object') {
-          this.banner = { ...DEFAULT_BANNER, ...s.bannerConfigJson };
+          const merged: StoreBannerConfig = {
+            ...DEFAULT_BANNER,
+            ...s.bannerConfigJson,
+            videoSlides: Array.isArray(s.bannerConfigJson.videoSlides) ? [...s.bannerConfigJson.videoSlides] : [],
+            imageSlides: Array.isArray(s.bannerConfigJson.imageSlides) ? [...s.bannerConfigJson.imageSlides] : [],
+          };
+          if (merged.videoSlides.length === 0 && merged.videoUrl) {
+            merged.videoSlides = [{ url: merged.videoUrl, title: 'Video 1' }];
+          }
+          if (merged.imageSlides.length === 0 && merged.imageUrl) {
+            merged.imageSlides = [{ url: merged.imageUrl, title: 'Slide 1' }];
+          }
+          this.banner = merged;
         }
       },
       error: () => {},
@@ -485,10 +635,82 @@ export class SettingsPageComponent implements OnInit {
     return resolveAssetUrl(url.trim());
   }
 
+  activeSlides(): BannerMediaSlide[] {
+    return this.banner.mediaType === 'VIDEO' ? this.banner.videoSlides : this.banner.imageSlides;
+  }
+
+  safePreviewIdx(): number {
+    const list = this.activeSlides();
+    if (list.length === 0) return 0;
+    return Math.min(this.previewIndex(), list.length - 1);
+  }
+
+  activePreviewUrl(): string | null {
+    const list = this.activeSlides();
+    if (list.length > 0) {
+      return this.previewMediaUrl(list[this.safePreviewIdx()]?.url);
+    }
+    return this.banner.mediaType === 'VIDEO'
+      ? this.previewMediaUrl(this.banner.videoUrl)
+      : this.previewMediaUrl(this.banner.imageUrl);
+  }
+
+  addVideoByUrl(): void {
+    const url = this.newVideoUrl.trim();
+    if (!url || this.banner.videoSlides.length >= 5) return;
+    this.banner.videoSlides = [...this.banner.videoSlides, { url, title: `Video ${this.banner.videoSlides.length + 1}` }];
+    this.banner.videoUrl = this.banner.videoSlides[0].url;
+    this.banner.mediaType = 'VIDEO';
+    this.previewIndex.set(this.banner.videoSlides.length - 1);
+    this.newVideoUrl = '';
+  }
+
+  addImageByUrl(): void {
+    const url = this.newImageUrl.trim();
+    if (!url || this.banner.imageSlides.length >= 5) return;
+    this.banner.imageSlides = [...this.banner.imageSlides, { url, title: `Slide ${this.banner.imageSlides.length + 1}` }];
+    this.banner.imageUrl = this.banner.imageSlides[0].url;
+    this.banner.mediaType = 'IMAGE';
+    this.previewIndex.set(this.banner.imageSlides.length - 1);
+    this.newImageUrl = '';
+  }
+
+  moveSlide(kind: 'video' | 'image', idx: number, dir: -1 | 1): void {
+    const list = kind === 'video' ? [...this.banner.videoSlides] : [...this.banner.imageSlides];
+    const target = idx + dir;
+    if (target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    if (kind === 'video') {
+      this.banner.videoSlides = list;
+      this.banner.videoUrl = list[0]?.url || '';
+    } else {
+      this.banner.imageSlides = list;
+      this.banner.imageUrl = list[0]?.url || '';
+    }
+    this.previewIndex.set(target);
+  }
+
+  removeSlide(kind: 'video' | 'image', idx: number): void {
+    const list = kind === 'video' ? [...this.banner.videoSlides] : [...this.banner.imageSlides];
+    list.splice(idx, 1);
+    if (kind === 'video') {
+      this.banner.videoSlides = list;
+      this.banner.videoUrl = list[0]?.url || '';
+    } else {
+      this.banner.imageSlides = list;
+      this.banner.imageUrl = list[0]?.url || '';
+    }
+    this.previewIndex.set(Math.max(0, Math.min(this.previewIndex(), list.length - 1)));
+  }
+
   onVideoSelected(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+    if (this.banner.videoSlides.length >= 5) {
+      this.error.set('Maximum 5 banner videos allowed. Remove one to upload another.');
+      return;
+    }
     if (!['video/mp4', 'video/webm'].includes(file.type)) {
       this.error.set('Please select an MP4 or WebM video file (up to 50 MB).');
       return;
@@ -507,9 +729,13 @@ export class SettingsPageComponent implements OnInit {
           this.uploadingMedia.set(false);
           this.uploadProgress.set(null);
           if (asset?.publicUrl || asset?.storageKey) {
-            this.banner.videoUrl = asset.publicUrl || `/uploads/${asset.storageKey}`;
+            const url = asset.publicUrl || `/uploads/${asset.storageKey}`;
+            const nextNum = this.banner.videoSlides.length + 1;
+            this.banner.videoSlides = [...this.banner.videoSlides, { url, title: `Video ${nextNum}` }];
+            this.banner.videoUrl = this.banner.videoSlides[0].url;
             this.banner.mediaType = 'VIDEO';
-            this.feedback.set('Banner video uploaded! Click "Save & Publish to Storefront" to push it live.');
+            this.previewIndex.set(this.banner.videoSlides.length - 1);
+            this.feedback.set(`Video ${nextNum}/5 uploaded! Click "Save & Publish to Storefront" when ready.`);
           }
         }
       },
@@ -526,6 +752,10 @@ export class SettingsPageComponent implements OnInit {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
+    if (target === 'hero' && this.banner.imageSlides.length >= 5) {
+      this.error.set('Maximum 5 banner images allowed. Remove one to upload another.');
+      return;
+    }
     this.uploadingMedia.set(true);
     this.error.set(null);
     this.feedback.set(null);
@@ -543,9 +773,12 @@ export class SettingsPageComponent implements OnInit {
             this.uploadingMedia.set(false);
             const url = asset?.publicUrl || `/uploads/${asset?.storageKey}`;
             if (target === 'hero') {
-              this.banner.imageUrl = url;
+              const nextNum = this.banner.imageSlides.length + 1;
+              this.banner.imageSlides = [...this.banner.imageSlides, { url, title: `Slide ${nextNum}` }];
+              this.banner.imageUrl = this.banner.imageSlides[0].url;
               this.banner.mediaType = 'IMAGE';
-              this.feedback.set('Banner image uploaded! Click "Save & Publish to Storefront" to go live.');
+              this.previewIndex.set(this.banner.imageSlides.length - 1);
+              this.feedback.set(`Banner Image ${nextNum}/5 uploaded! Click "Save & Publish to Storefront" to go live.`);
             } else {
               this.banner.videoPosterUrl = url;
               this.feedback.set('Video poster thumbnail uploaded! Click "Save & Publish to Storefront" to apply.');
@@ -566,11 +799,18 @@ export class SettingsPageComponent implements OnInit {
   saveSettings(): void {
     this.savingBanner.set(true);
     this.error.set(null);
+    const cleanVideos = this.banner.videoSlides.slice(0, 5);
+    const cleanImages = this.banner.imageSlides.slice(0, 5);
     const payload = {
       ...this.storeForm.getRawValue(),
       bannerConfigJson: {
         ...this.banner,
+        videoSlides: cleanVideos,
+        videoUrl: cleanVideos[0]?.url || this.banner.videoUrl || '',
+        imageSlides: cleanImages,
+        imageUrl: cleanImages[0]?.url || this.banner.imageUrl || '',
         overlayOpacity: Number(this.banner.overlayOpacity),
+        imageSlideIntervalSec: Number(this.banner.imageSlideIntervalSec) || 5,
       },
     };
     this.api.updateStoreSettings(payload).subscribe({

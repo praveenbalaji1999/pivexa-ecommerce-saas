@@ -1,5 +1,5 @@
 import { CurrencyPipe } from '@angular/common';
-import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, effect, inject, signal } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { Subscription } from 'rxjs';
@@ -41,23 +41,38 @@ import {
             </div>
           </div>
           <div class="split-media-frame">
-            @if (isVideoBanner() && heroVideoSrc()) {
+            @if (isVideoBanner() && activeVideoSrc()) {
               <video
                 #heroVid
-                [src]="heroVideoSrc()"
+                [src]="activeVideoSrc()"
                 [poster]="heroPosterSrc()"
                 [autoplay]="heroAutoplay()"
-                [loop]="heroLoop()"
+                [loop]="heroVideoSlides().length <= 1 && heroLoop()"
                 [muted]="videoMuted()"
+                (ended)="onVideoEnded(heroVid)"
                 playsinline
                 class="frame-media"
               ></video>
               <div class="vid-controls">
-                <button type="button" (click)="togglePlay(heroVid)">{{ videoPaused() ? '▶ Play' : '⏸ Pause' }}</button>
-                <button type="button" (click)="toggleMute(heroVid)">{{ videoMuted() ? '🔇 Unmute' : '🔊 Mute' }}</button>
+                @if (heroVideoSlides().length > 1) {
+                  <button type="button" (click)="stepSlide(-1)">‹</button>
+                  <span class="slide-counter">{{ activeSlideIdx() + 1 }} / {{ heroVideoSlides().length }}</span>
+                  <button type="button" (click)="stepSlide(1)">›</button>
+                }
+                <button type="button" (click)="togglePlay(heroVid)">{{ videoPaused() ? '▶' : '⏸' }}</button>
+                <button type="button" (click)="toggleMute(heroVid)">{{ videoMuted() ? '🔇' : '🔊' }}</button>
               </div>
             } @else {
-              <img [src]="heroImageSrc()" [alt]="heroHeadline()" class="frame-media" />
+              <img [src]="activeImageSrc()" [alt]="heroHeadline()" class="frame-media slide-img" />
+              @if (heroImageSlides().length > 1) {
+                <div class="vid-controls">
+                  <button type="button" (click)="stepSlide(-1)">‹</button>
+                  @for (s of heroImageSlides(); track s.url + $index; let idx = $index) {
+                    <button type="button" class="dot-btn" [class.active]="activeSlideIdx() === idx" (click)="goToSlide(idx)" [title]="s.title || ('Slide ' + (idx + 1))"></button>
+                  }
+                  <button type="button" (click)="stepSlide(1)">›</button>
+                </div>
+              }
             }
           </div>
         </div>
@@ -75,46 +90,78 @@ import {
             </div>
           </div>
           <div class="stage-media-wrap" [class.h-compact]="heroHeight() === 'COMPACT'" [class.h-tall]="heroHeight() === 'TALL'">
-            @if (isVideoBanner() && heroVideoSrc()) {
+            @if (isVideoBanner() && activeVideoSrc()) {
               <video
                 #heroVid
-                [src]="heroVideoSrc()"
+                [src]="activeVideoSrc()"
                 [poster]="heroPosterSrc()"
                 [autoplay]="heroAutoplay()"
-                [loop]="heroLoop()"
+                [loop]="heroVideoSlides().length <= 1 && heroLoop()"
                 [muted]="videoMuted()"
+                (ended)="onVideoEnded(heroVid)"
                 playsinline
                 class="frame-media"
               ></video>
               <div class="vid-controls">
-                <button type="button" (click)="togglePlay(heroVid)">{{ videoPaused() ? '▶ Play' : '⏸ Pause' }}</button>
-                <button type="button" (click)="toggleMute(heroVid)">{{ videoMuted() ? '🔇 Unmute' : '🔊 Mute' }}</button>
+                @if (heroVideoSlides().length > 1) {
+                  <button type="button" (click)="stepSlide(-1)">‹</button>
+                  <span class="slide-counter">{{ activeSlideIdx() + 1 }} / {{ heroVideoSlides().length }}</span>
+                  <button type="button" (click)="stepSlide(1)">›</button>
+                }
+                <button type="button" (click)="togglePlay(heroVid)">{{ videoPaused() ? '▶' : '⏸' }}</button>
+                <button type="button" (click)="toggleMute(heroVid)">{{ videoMuted() ? '🔇' : '🔊' }}</button>
               </div>
             } @else {
-              <img [src]="heroImageSrc()" [alt]="heroHeadline()" class="frame-media" />
+              <img [src]="activeImageSrc()" [alt]="heroHeadline()" class="frame-media slide-img" />
+              @if (heroImageSlides().length > 1) {
+                <div class="vid-controls">
+                  <button type="button" (click)="stepSlide(-1)">‹</button>
+                  @for (s of heroImageSlides(); track s.url + $index; let idx = $index) {
+                    <button type="button" class="dot-btn" [class.active]="activeSlideIdx() === idx" (click)="goToSlide(idx)" [title]="s.title || ('Slide ' + (idx + 1))"></button>
+                  }
+                  <button type="button" (click)="stepSlide(1)">›</button>
+                </div>
+              }
             }
           </div>
         </div>
       </section>
     } @else {
       <section class="hero" [class.h-compact]="heroHeight() === 'COMPACT'" [class.h-tall]="heroHeight() === 'TALL'">
-        @if (isVideoBanner() && heroVideoSrc()) {
+        @if (isVideoBanner() && activeVideoSrc()) {
           <video
             #heroVid
-            [src]="heroVideoSrc()"
+            [src]="activeVideoSrc()"
             [poster]="heroPosterSrc()"
             [autoplay]="heroAutoplay()"
-            [loop]="heroLoop()"
+            [loop]="heroVideoSlides().length <= 1 && heroLoop()"
             [muted]="videoMuted()"
+            (ended)="onVideoEnded(heroVid)"
             playsinline
             class="hero-img"
           ></video>
           <div class="vid-controls">
+            @if (heroVideoSlides().length > 1) {
+              <button type="button" (click)="stepSlide(-1)">‹</button>
+              @for (s of heroVideoSlides(); track s.url + $index; let idx = $index) {
+                <button type="button" class="dot-btn" [class.active]="activeSlideIdx() === idx" (click)="goToSlide(idx)" [title]="s.title || ('Video ' + (idx + 1))"></button>
+              }
+              <button type="button" (click)="stepSlide(1)">›</button>
+            }
             <button type="button" (click)="togglePlay(heroVid)">{{ videoPaused() ? '▶ Play' : '⏸ Pause' }}</button>
             <button type="button" (click)="toggleMute(heroVid)">{{ videoMuted() ? '🔇 Unmute' : '🔊 Mute' }}</button>
           </div>
         } @else {
-          <img [src]="heroImageSrc()" [alt]="heroHeadline()" class="hero-img" />
+          <img [src]="activeImageSrc()" [alt]="heroHeadline()" class="hero-img slide-img" />
+          @if (heroImageSlides().length > 1) {
+            <div class="vid-controls">
+              <button type="button" (click)="stepSlide(-1)">‹</button>
+              @for (s of heroImageSlides(); track s.url + $index; let idx = $index) {
+                <button type="button" class="dot-btn" [class.active]="activeSlideIdx() === idx" (click)="goToSlide(idx)" [title]="s.title || ('Slide ' + (idx + 1))"></button>
+              }
+              <button type="button" (click)="stepSlide(1)">›</button>
+            </div>
+          }
         }
         <div class="hero-overlay" [style.opacity]="heroOverlayOpacity()"></div>
         <div class="hero-inner" [class.no-pick]="!showEditorPick() || products().length === 0">
@@ -305,8 +352,12 @@ import {
       .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
       .hero-overlay { position: absolute; inset: 0; background: #0b1120; }
       .hero-inner.no-pick { grid-template-columns: 1fr; }
-      .vid-controls { position: absolute; right: 20px; bottom: 18px; z-index: 5; display: flex; gap: 8px; }
-      .vid-controls button { background: rgba(11, 17, 32, 0.72); backdrop-filter: blur(8px); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 999px; padding: 6px 13px; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .vid-controls { position: absolute; right: 20px; bottom: 18px; z-index: 5; display: flex; align-items: center; gap: 7px; }
+      .vid-controls button { background: rgba(11, 17, 32, 0.72); backdrop-filter: blur(8px); color: #fff; border: 1px solid rgba(255,255,255,0.3); border-radius: 999px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+      .vid-controls .dot-btn { width: 10px; height: 10px; padding: 0; border-radius: 999px; background: rgba(255,255,255,0.45); border: none; }
+      .vid-controls .dot-btn.active { width: 24px; background: #ffffff; }
+      .slide-counter { color: #fff; font-size: 11.5px; font-weight: 800; background: rgba(11,17,32,0.72); padding: 5px 10px; border-radius: 999px; }
+      .slide-img { transition: opacity 0.45s ease; }
       .hero-split { background: #f8fafc; border-bottom: 1px solid var(--pvx-border); padding: 48px 24px; }
       .hero-split.h-compact { padding: 28px 24px; }
       .hero-split.h-tall { padding: 68px 24px; }
@@ -614,6 +665,7 @@ export class HomePageComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private stockSub?: Subscription;
   private settingsSub?: Subscription;
+  private slideTimer: ReturnType<typeof setInterval> | null = null;
 
   readonly loading = signal(true);
   readonly categories = signal<any[]>([]);
@@ -625,14 +677,50 @@ export class HomePageComponent implements OnInit, OnDestroy {
   readonly toast = signal<string | null>(null);
   readonly videoMuted = signal(true);
   readonly videoPaused = signal(false);
+  readonly activeSlideIdx = signal(0);
 
   private readonly bannerCfg = computed(() => this.store.branding()?.bannerConfigJson || {});
   readonly heroLayout = computed(() => this.bannerCfg().layout || 'CINEMATIC_FULL');
   readonly heroHeight = computed(() => this.bannerCfg().height || 'STANDARD');
   readonly isVideoBanner = computed(() => this.bannerCfg().mediaType === 'VIDEO');
-  readonly heroVideoSrc = computed(() => resolveStoreMediaUrl(this.bannerCfg().videoUrl));
+
+  readonly heroVideoSlides = computed(() => {
+    const cfg = this.bannerCfg();
+    const list = Array.isArray(cfg.videoSlides) && cfg.videoSlides.length > 0
+      ? cfg.videoSlides.slice(0, 5)
+      : cfg.videoUrl
+        ? [{ url: cfg.videoUrl, title: 'Video 1' }]
+        : [];
+    return list
+      .map((s) => ({ ...s, resolvedUrl: resolveStoreMediaUrl(s.url) }))
+      .filter((s) => !!s.resolvedUrl);
+  });
+
+  readonly heroImageSlides = computed(() => {
+    const cfg = this.bannerCfg();
+    const list = Array.isArray(cfg.imageSlides) && cfg.imageSlides.length > 0
+      ? cfg.imageSlides.slice(0, 5)
+      : cfg.imageUrl
+        ? [{ url: cfg.imageUrl, title: 'Slide 1' }]
+        : [];
+    return list
+      .map((s) => ({ ...s, resolvedUrl: resolveStoreMediaUrl(s.url) }))
+      .filter((s) => !!s.resolvedUrl);
+  });
+
+  readonly activeVideoSrc = computed(() => {
+    const list = this.heroVideoSlides();
+    if (list.length === 0) return null;
+    return list[this.activeSlideIdx() % list.length]?.resolvedUrl || null;
+  });
+
+  readonly activeImageSrc = computed(() => {
+    const list = this.heroImageSlides();
+    if (list.length === 0) return '/images/hero-banner.jpg';
+    return list[this.activeSlideIdx() % list.length]?.resolvedUrl || '/images/hero-banner.jpg';
+  });
+
   readonly heroPosterSrc = computed(() => resolveStoreMediaUrl(this.bannerCfg().videoPosterUrl) || '/images/hero-banner.jpg');
-  readonly heroImageSrc = computed(() => resolveStoreMediaUrl(this.bannerCfg().imageUrl) || '/images/hero-banner.jpg');
   readonly heroBadge = computed(() => this.bannerCfg().badge || 'NEW SEASON · HANDCRAFTED COLLECTION');
   readonly heroHeadline = computed(() => this.bannerCfg().headline || 'Elevated Everyday Craft, Delivered Direct.');
   readonly heroSubheadline = computed(
@@ -647,6 +735,51 @@ export class HomePageComponent implements OnInit, OnDestroy {
   readonly heroAutoplay = computed(() => this.bannerCfg().autoplay !== false);
   readonly heroLoop = computed(() => this.bannerCfg().loop !== false);
   readonly showEditorPick = computed(() => this.bannerCfg().showEditorPick !== false);
+
+  constructor() {
+    effect(() => {
+      this.clearSlideTimer();
+      const isVid = this.isVideoBanner();
+      const imgSlides = this.heroImageSlides();
+      const autoSlide = this.bannerCfg().imageAutoSlide !== false;
+      const intervalSec = Math.max(2, Number(this.bannerCfg().imageSlideIntervalSec) || 5);
+      if (!isVid && autoSlide && imgSlides.length > 1) {
+        this.slideTimer = setInterval(() => {
+          this.activeSlideIdx.set((this.activeSlideIdx() + 1) % imgSlides.length);
+        }, intervalSec * 1000);
+      }
+    });
+  }
+
+  private clearSlideTimer(): void {
+    if (this.slideTimer) {
+      clearInterval(this.slideTimer);
+      this.slideTimer = null;
+    }
+  }
+
+  stepSlide(delta: -1 | 1): void {
+    const count = this.isVideoBanner() ? this.heroVideoSlides().length : this.heroImageSlides().length;
+    if (count <= 1) return;
+    this.activeSlideIdx.set((this.activeSlideIdx() + delta + count) % count);
+  }
+
+  goToSlide(idx: number): void {
+    this.activeSlideIdx.set(idx);
+  }
+
+  onVideoEnded(vid: HTMLVideoElement): void {
+    const list = this.heroVideoSlides();
+    if (list.length > 1 && this.bannerCfg().videoAutoAdvance !== false) {
+      this.activeSlideIdx.set((this.activeSlideIdx() + 1) % list.length);
+      setTimeout(() => {
+        if (!this.videoPaused()) void vid.play().catch(() => {});
+      }, 50);
+    } else if (this.heroLoop()) {
+      vid.currentTime = 0;
+      void vid.play().catch(() => {});
+    }
+  }
 
   togglePlay(vid: HTMLVideoElement): void {
     if (vid.paused) {
@@ -710,6 +843,7 @@ export class HomePageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.clearSlideTimer();
     this.stockSub?.unsubscribe();
     this.settingsSub?.unsubscribe();
   }
